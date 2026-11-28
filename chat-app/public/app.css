@@ -217,3 +217,16 @@ button{font:inherit;cursor:pointer}
 .guia-lista{margin:0 0 8px;padding-left:1.2em;font-size:.85rem;color:var(--suave)}
 .guia-links{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .guia-links a{font-size:.85rem;color:var(--azul);font-weight:600}
+
+/* canais */
+.canais-titulo{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:4px 2px -4px}
+.canais-lista{display:flex;flex-direction:column;gap:2px}
+.canal{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;color:var(--tinta);padding:7px 8px;border-radius:10px;font-size:.92rem}
+.canal:hover{background:rgba(24,140,150,.08)}
+.canal.ativo{background:rgba(24,140,150,.16);font-weight:600}
+.canal .ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:.8rem;flex-shrink:0}
+.canal .nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canal .badge{background:var(--coral);color:#fff;font-size:.7rem;font-weight:600;min-width:20px;height:20px;padding:0 6px;border-radius:999px;display:grid;place-items:center}
+.convidar select#conv-canal{flex-basis:100%}
+.topo .badge-total{position:absolute;top:4px;right:2px;background:var(--coral);color:#fff;font-size:.65rem;font-weight:600;min-width:16px;height:16px;padding:0 4px;border-radius:999px;display:grid;place-items:center}
+#btn-pastas{position:relative}

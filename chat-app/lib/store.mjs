@@ -78,8 +78,9 @@ export class Store {
     this._membersMtime = this.#mtime(this.membersFile);
   }
 
-  /** Cria um membro e devolve { member, token }. O token só existe aqui: guardamos apenas o hash. */
-  addMember({ name, role, createdBy = null, expiresAt = null }) {
+  /** Cria um membro e devolve { member, token }. O token só existe aqui: guardamos apenas o hash.
+   *  canal: só para convidados. Um convidado com canal próprio só vê esse canal; sem canal, entra no canal dos sócios. */
+  addMember({ name, role, createdBy = null, expiresAt = null, canal = null }) {
     if (!["socio", "convidado"].includes(role)) throw new Error("papel inválido");
     const clean = String(name || "").trim().slice(0, 40);
     if (!clean) throw new Error("nome em falta");
@@ -94,8 +95,9 @@ export class Store {
       createdBy,
       expiresAt,
       // Convidados só veem mensagens a partir do momento em que entram.
-      seesFrom: role === "convidado" ? new Date().toISOString() : null,
+      seesFrom: role === "convidado" && !canal ? new Date().toISOString() : null,
     };
+    if (role === "convidado" && canal) member.canal = canal;
     this.members.push(member);
     this.saveMembers();
     return { member, token };
@@ -137,9 +139,63 @@ export class Store {
     return this.members.find((x) => x.id === id) || null;
   }
 
+  /** Regista a primeira entrada e a última presença (para o Claude e os sócios saberem quem já entrou). */
+  marcarPresenca(id, { entrada = false } = {}) {
+    const m = this.getMember(id);
+    if (!m) return;
+    const agora = new Date().toISOString();
+    if (entrada && !m.firstLoginAt) m.firstLoginAt = agora;
+    if (!m.firstLoginAt) m.firstLoginAt = agora;
+    // Não escrever o ficheiro a cada segundo: só se passaram 5 minutos desde a última marca.
+    if (entrada || !m.lastSeenAt || Date.parse(agora) - Date.parse(m.lastSeenAt) > 5 * 60_000) {
+      m.lastSeenAt = agora;
+      this.saveMembers();
+    }
+  }
+
+  // ---------- canais ----------
+  // "socios" é o canal principal. Os outros são conversas privadas dos sócios com um convidado (ex.: o contabilista).
+
+  get canais() {
+    const f = path.join(this.dir, "canais.json");
+    const mt = this.#mtime(f);
+    if (mt !== this._canaisMtime) {
+      this._canais = this.#readJson(f, []);
+      this._canaisMtime = mt;
+    }
+    return [{ id: "socios", nome: "Sócios" }, ...this._canais];
+  }
+
+  getCanal(id) {
+    return this.canais.find((c) => c.id === id) || null;
+  }
+
+  /** Cria (ou devolve, se já existe) um canal. id: letras minúsculas, números e hífenes. */
+  addCanal({ id, nome }) {
+    const limpo = String(id || nome || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
+    if (!limpo) throw new Error("nome do canal em falta");
+    const existente = this.getCanal(limpo);
+    if (existente) return existente;
+    const canal = { id: limpo, nome: String(nome || id).trim().slice(0, 40) || limpo, criadoEm: new Date().toISOString() };
+    const lista = this.canais.slice(1);
+    lista.push(canal);
+    const f = path.join(this.dir, "canais.json");
+    this.#writeJson(f, lista);
+    this._canais = lista;
+    this._canaisMtime = this.#mtime(f);
+    return canal;
+  }
+
+  /** Canal de um membro convidado ("socios" se não tiver canal próprio). Os sócios veem todos. */
+  static canalDe(member) {
+    return member.role === "socio" ? null : member.canal || "socios";
+  }
+
   // ---------- mensagens ----------
 
-  addMessage({ authorId, authorName, kind = "humano", text, replyTo = null, anexo = null, soSocios = false }) {
+  addMessage({ authorId, authorName, kind = "humano", text, replyTo = null, anexo = null, soSocios = false, canal = "socios" }) {
     const msg = {
       id: newId(),
       at: new Date().toISOString(),
@@ -150,17 +206,25 @@ export class Store {
       replyTo,
     };
     if (soSocios) msg.soSocios = true; // alertas do conselheiro: convidados não veem
+    if (canal && canal !== "socios") msg.canal = canal; // sem campo = canal dos sócios
     if (anexo) msg.anexo = anexo; // { id, nome, tipo, categoria, tamanho, previas }
     this.messages.push(msg);
     fs.appendFileSync(this.messagesFile, JSON.stringify(msg) + "\n", { mode: 0o600 });
     return msg;
   }
 
-  /** Mensagens que um membro pode ver (convidados: só desde que entraram). */
-  visibleTo(member, { before = null, limit = 200 } = {}) {
-    let list = this.messages;
-    if (member.seesFrom) list = list.filter((m) => m.at >= member.seesFrom);
-    if (member.role !== "socio") list = list.filter((m) => !m.soSocios);
+  /** Pode este membro ver esta mensagem? */
+  static podeVer(member, msg) {
+    if (member.role === "socio") return true;
+    if ((msg.canal || "socios") !== Store.canalDe(member)) return false;
+    if (msg.soSocios) return false;
+    return !member.seesFrom || msg.at >= member.seesFrom;
+  }
+
+  /** Mensagens de um canal que um membro pode ver (convidados: só o seu canal e, no dos sócios, só desde que entraram). */
+  visibleTo(member, { before = null, limit = 200, canal = "socios" } = {}) {
+    const c = member.role === "socio" ? canal : Store.canalDe(member);
+    let list = this.messages.filter((m) => (m.canal || "socios") === c && Store.podeVer(member, m));
     if (before) list = list.filter((m) => m.at < before);
     return list.slice(-limit);
   }

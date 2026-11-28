@@ -60,7 +60,9 @@ No VPS atual, o projeto guesttv (em `/opt/guesttv`, Docker Compose) já tem um C
 
 | Para quê | Comando no servidor |
 | --- | --- |
-| Ver membros | `sabi-chat lista` |
+| Ver membros (e quem já entrou) | `sabi-chat lista` |
+| Convidar alguém de fora com canal próprio (ex.: o contabilista) | `sabi-chat novo-convidado "José" 0 --canal jose` |
+| Ver os canais | `sabi-chat canais` |
 | Link novo para alguém que mudou de telemóvel | `sabi-chat novo-link <id>` |
 | Retirar ou devolver o acesso | `sabi-chat desativar <id>` / `sabi-chat ativar <id>` |
 | Atualizar o chat para a versão mais recente | `cd /opt/sabistays && git pull && bash chat-app/deploy/atualizar.sh` |
@@ -71,6 +73,17 @@ No VPS atual, o projeto guesttv (em `/opt/guesttv`, Docker Compose) já tem um C
 **Atualização automática:** depois de correr o `atualizar.sh` uma vez, o servidor procura código novo no ramo `main` do GitHub de 10 em 10 minutos e atualiza-se sozinho (`deploy/auto-atualizar.sh`, `sabi-chat-update.timer`).
 
 Os convidados também se gerem diretamente no chat (botão de membros, no canto superior direito).
+
+## Canais com pessoas de fora
+
+Cada pessoa de fora (contabilista, advogado, fornecedor) tem por defeito um canal privado com os sócios:
+
+- Só vê o seu canal: não vê o canal dos sócios, as Pastas, o arquivo, os resumos nem a memória. Na lista de membros só aparecem os sócios.
+- **O convidado não sabe que o Claude existe.** O Claude nunca escreve nesse canal (um `@claude` lá não faz nada) e não aparece na lista de membros nem na ajuda do convidado.
+- O Claude lê o canal em silêncio: o que lá se diz entra no arquivo e na memória dos sócios, marcado com o nome do canal, e o Claude recebe as mensagens recentes desses canais quando é chamado no canal dos sócios. Para perguntar algo sobre a conversa com o José, chama o Claude no canal dos sócios. Nada passa no sentido contrário.
+- Os sócios veem todos os canais nas Pastas (no telemóvel, botão ☰), com um contador de mensagens novas.
+
+Criar: no chat, botão de membros → Convidar alguém → "Canal próprio"; ou no servidor `sabi-chat novo-convidado "José" 0 --canal jose` (0 = sem prazo).
 
 ## Instalar como app (telemóvel e PC)
 

@@ -53,6 +53,9 @@
         <strong>Pastas</strong>
         <button id="btn-pastas-fechar" class="icone" type="button" aria-label="Fechar pastas">✕</button>
       </header>
+      <div class="canais-titulo">Canais</div>
+      <nav id="canais-lista" class="canais-lista"></nav>
+      <div class="canais-titulo">Arquivo</div>
       <input id="pastas-pesquisa" type="search" placeholder="Pesquisar no arquivo" aria-label="Pesquisar no arquivo">
       <button id="pasta-memoria" class="pasta" type="button"><span class="ic">🧠</span><span class="pasta-txt"><b>Memória do Claude</b><small id="pasta-memoria-n"></small></span></button>
       <nav id="pastas-lista" class="pastas-lista"></nav>
@@ -68,7 +71,7 @@
       </button>
       <img class="topo-logo" src="/img/logo-simbolo_cor.svg" alt="" width="38" height="38">
       <div class="topo-titulo">
-        <strong>Sabi Stays · Sócios</strong>
+        <strong id="titulo-canal">Sabi Stays · Sócios</strong>
         <span id="estado">a ligar…</span>
       </div>
       <button id="btn-arquivo" class="icone" type="button" aria-label="Arquivo por temas" title="Arquivo por temas" hidden>
@@ -140,7 +143,7 @@
 
       <div id="so-socios" hidden>
         <h3>Convidar alguém</h3>
-        <p class="ajuda">O convidado recebe um link e só vê as mensagens a partir do momento em que entra.</p>
+        <p class="ajuda">Cada pessoa de fora (contabilista, advogado, fornecedor) tem um canal privado com os sócios: só vê esse canal, sem acesso ao canal dos sócios, às Pastas nem ao Claude (não sabe que ele existe). O que se fala lá entra no vosso arquivo.</p>
         <form id="convidar" class="convidar">
           <input id="conv-nome" type="text" placeholder="Nome (ex.: Ana, advogada)" maxlength="40" required>
           <select id="conv-dias" aria-label="Duração do acesso">
@@ -149,6 +152,9 @@
             <option value="90">90 dias</option>
             <option value="0">Sem prazo</option>
           </select>
+          <select id="conv-canal" aria-label="Onde entra">
+            <option value="proprio" selected>Canal próprio (recomendado)</option>
+          </select>
           <button type="submit">Criar link</button>
         </form>
         <div id="link-caixa" class="link-caixa" hidden>
@@ -156,8 +162,8 @@
           <input id="link-texto" type="text" readonly>
           <button type="button" id="btn-copiar">Copiar link</button>
         </div>
-        <h3>O que o Claude sabe</h3>
-        <p class="ajuda">Notas sobre a Sabi Stays que o Claude lê sempre que é chamado (números, decisões, contactos). Só os sócios veem e editam.</p>
+        <h3 id="contexto-titulo">O que o Claude sabe</h3>
+        <p id="contexto-ajuda" class="ajuda">Notas sobre a Sabi Stays que o Claude lê sempre que é chamado (números, decisões, contactos). Só os sócios veem e editam.</p>
         <form id="contexto" class="contexto">
           <textarea id="contexto-texto" rows="10" aria-label="O que o Claude sabe"></textarea>
           <button type="submit">Guardar</button>
@@ -174,9 +180,16 @@
         <button type="button" id="btn-notif" hidden>Ativar notificações</button>
       </div>
 
-      <h3>Como usar o Claude</h3>
-      <p class="ajuda">Escreve <b>@claude</b> numa mensagem e ele responde, tendo em conta a conversa recente e o contexto da Sabi Stays. Sem @claude, ele não intervém.</p>
-      <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada). O Claude vê os últimos anexos quando é chamado. Os sócios têm ainda o <b>Arquivo</b> (ícone de caixa no topo), onde o Claude organiza tudo por temas.</p>
+      <div id="ajuda-socios" hidden>
+        <h3>Como usar o Claude</h3>
+        <p class="ajuda">Escreve <b>@claude</b> numa mensagem no canal dos sócios e ele responde, tendo em conta a conversa recente, a memória e os canais com pessoas de fora. Sem @claude, ele não intervém.</p>
+        <p class="ajuda">Nos canais com pessoas de fora o Claude nunca escreve nem aparece: lê em silêncio, arquiva tudo para vocês e responde sobre esses canais aqui no canal dos sócios.</p>
+        <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada). O Claude vê os últimos anexos quando é chamado. Nas <b>Pastas</b> (à esquerda) o Claude organiza tudo por temas.</p>
+      </div>
+      <div id="ajuda-convidado" hidden>
+        <h3>Ficheiros</h3>
+        <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada).</p>
+      </div>
 
       <button id="btn-sair" class="sair" type="button">Sair deste dispositivo</button>
     </div>
