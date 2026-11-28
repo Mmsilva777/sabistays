@@ -33,11 +33,11 @@ Como te comportas neste chat:
 const SOBRE_A_APP = `Sobre esta app (o chat da Sabi Stays), para saberes o que existe e explicares aos sócios:
 - Arquivo automático: tudo o que se escreve (no canal dos sócios e nos canais com pessoas de fora) é arquivado sozinho por temas, alguns minutos depois de uma pausa na conversa ou a cada 25 mensagens. Cada tema tem um resumo, decisões, números, contactos, tarefas e ideias. Os sócios veem isto nas Pastas (barra à esquerda; no telemóvel, botão ☰), podem pesquisar, descarregar cada tema em .md e carregar em "Arquivar agora". Nunca peças para copiarem nada para ficheiros: fica guardado automaticamente.
 - Memória: o bloco <memoria> que recebes é gerado por esse arquivo; é como te lembras das conversas antigas. O que se fala agora entra na memória na próxima arquivação. Se te pedirem um resumo de um tema, faz-o a partir da memória e da conversa, e lembra que está sempre atualizado nas Pastas.
-- "O que o Claude sabe": notas fixas que os sócios editam no botão de membros (canto superior direito), para coisas que devas saber sempre. Cada canal com convidado tem as suas notas, separadas.
+- "O que o Claude sabe": notas fixas que os sócios editam no botão de membros (canto superior direito), para coisas que devas saber sempre.
 - Membros: recebes abaixo a lista de membros, se já entraram, quando foram vistos e quem está online agora. Usa-a quando te perguntarem quem falta entrar.
 - Links de acesso: cada pessoa entra com um link pessoal. No botão de membros, os sócios convidam pessoas de fora (com canal próprio por defeito) e geram um "Novo link" para qualquer membro (o antigo deixa de funcionar). No servidor também dá: sabi-chat novo-socio "Nome", sabi-chat novo-convidado "Nome" 0 --canal nome, sabi-chat novo-link <id>. Tu não crias nem envias links; explica onde se fazem. Um link nunca deve ser colado no chat: envia-se em privado (ex.: WhatsApp) à pessoa.
 - Ao abrir o link, a pessoa vê um ecrã que a guia a instalar a app no aparelho (Android, iPhone, PC, qualquer browser) e a ativar as notificações.
-- Canais: além do canal dos sócios, há canais privados com pessoas de fora (ex.: o contabilista). Essa pessoa só vê o seu canal; os sócios veem todos e mudam de canal nas Pastas. No canal de um convidado respondes só com as notas desse canal, sem a memória interna.
+- Canais: além do canal dos sócios, há canais privados com pessoas de fora (ex.: o contabilista). Essa pessoa só vê o seu canal; os sócios veem todos e mudam de canal nas Pastas. Nesses canais tu nunca escreves e a pessoa de fora não sabe que existes: lês tudo em silêncio, o que lá se diz entra no arquivo e na memória, e respondes sobre esses canais só aqui, no canal dos sócios (recebes abaixo as mensagens recentes de cada um). Nunca sugiras escrever lá em nome de um sócio nem digas a um convidado que estás presente; se te pedirem uma mensagem para o convidado, redige-a para um sócio a enviar.
 - Ficheiros: podem enviar fotos, vídeos, PDFs e zips (até 50 MB), com o clipe, arrastando ou com Ctrl+V. Quando te chamam, vês os 4 anexos mais recentes do canal.
 - Alertas: de vez em quando o arquivo publica um alerta teu (💡) só para os sócios, quando deteta um risco ou um prazo.`;
 
@@ -172,10 +172,19 @@ export class ClaudeBot {
 
     // A memória interna (arquivo) só entra no canal dos sócios: nada passa para os canais com convidados.
     const memoria = deSocios && this.arquivo ? this.arquivo.memoriaParaClaude() : "";
-    const outrosCanais = deSocios ? this.store.canais.filter((c) => c.id !== "socios").map((c) => c.nome) : [];
+    const outrosCanais = deSocios ? this.store.canais.filter((c) => c.id !== "socios") : [];
+    // Mensagens recentes dos canais com pessoas de fora (para o Claude responder sobre eles aos sócios).
+    const blocosCanais = outrosCanais
+      .map((c) => {
+        const msgs = this.store.messages.filter((m) => m.canal === c.id && m.kind !== "sistema").slice(-40);
+        return msgs.length ? `<canal nome="${c.nome}">\n${formatTranscript(msgs, this.store.members)}\n</canal>` : "";
+      })
+      .filter(Boolean)
+      .join("\n");
     const userContent =
       `Membros ${deSocios ? "do chat" : "deste canal"}:\n${this.estadoMembros(canalId)}\n` +
-      (outrosCanais.length ? `Canais com pessoas de fora: ${outrosCanais.join(", ")}.\n` : "") +
+      (outrosCanais.length ? `Canais com pessoas de fora (não sabem que existes; só os sócios te leem): ${outrosCanais.map((c) => c.nome).join(", ")}.\n` : "") +
+      (blocosCanais ? `\nMensagens recentes desses canais (só para tu saberes; responde sobre elas aqui):\n${blocosCanais}\n` : "") +
       "\n" +
       (memoria
         ? `A tua memória do chat (construída automaticamente a partir das conversas anteriores; usa-a, mas a conversa recente prevalece se houver diferenças):\n<memoria>\n${memoria}\n</memoria>\n\n`

@@ -196,9 +196,11 @@
     if (!mensagens.length) {
       const d = document.createElement("div");
       d.className = "sistema";
-      d.textContent = canalAtual === "socios"
-        ? "Ainda não há mensagens. Diz olá, ou escreve @claude para chamar o assistente."
-        : `Canal privado com ${nomeDoCanal(canalAtual)}. Ainda não há mensagens. Escreve @claude para chamar o assistente (aqui ele só usa as notas deste canal).`;
+      d.textContent = eu.role !== "socio"
+        ? "Ainda não há mensagens."
+        : canalAtual === "socios"
+          ? "Ainda não há mensagens. Diz olá, ou escreve @claude para chamar o assistente."
+          : `Conversa privada com ${nomeDoCanal(canalAtual)}. O Claude não escreve aqui e ${nomeDoCanal(canalAtual)} não sabe que ele existe; para lhe perguntar algo sobre esta conversa, usa o canal dos sócios.`;
       lista.append(d);
     }
     lista.scrollTop = manterPosicao ? posicao : lista.scrollHeight;
@@ -278,7 +280,7 @@
   function atualizarEstado() {
     const ativos = membros.filter((m) => m.active !== false).length;
     const n = online.size;
-    $("estado").textContent = `${ativos} membros + Claude · ${n} online`;
+    $("estado").textContent = `${ativos} membros${eu?.role === "socio" ? " + Claude" : ""} · ${n} online`;
   }
 
   // Diz ao servidor se o chat está à frente, para não mandar notificações a quem já está a ler.
@@ -375,6 +377,7 @@
     $("mais").hidden = mensagens.length < 150;
     if (mensagens.length) marcarLido(canalAtual, mensagens[mensagens.length - 1].at);
     $("titulo-canal").textContent = `Sabi Stays · ${nomeDoCanal(canalAtual)}`;
+    $("btn-claude").hidden = eu.role !== "socio" || canalAtual !== "socios";
     $("escrevendo").hidden = true;
     desenharTudo();
   }
@@ -427,9 +430,11 @@
     ul.replaceChildren();
     const ordem = { socio: 0, convidado: 1 };
     const todos = [...membros].sort((a, b) => ordem[a.role] - ordem[b.role] || a.name.localeCompare(b.name));
-    const claudeLi = document.createElement("li");
-    claudeLi.innerHTML = `<span class="bola" style="background:var(--coral)">C</span><span class="info"><b>Claude</b><small>assistente · responde quando é chamado</small></span>`;
-    ul.append(claudeLi);
+    if (eu.role === "socio") {
+      const claudeLi = document.createElement("li");
+      claudeLi.innerHTML = `<span class="bola" style="background:var(--coral)">C</span><span class="info"><b>Claude</b><small>assistente · responde quando é chamado no canal dos sócios</small></span>`;
+      ul.append(claudeLi);
+    }
     for (const m of todos) {
       const li = document.createElement("li");
       if (m.active === false) li.classList.add("inativo");
@@ -481,17 +486,14 @@
     await carregarMembros();
     desenharMembros();
     $("so-socios").hidden = eu.role !== "socio";
+    $("ajuda-socios").hidden = eu.role !== "socio";
+    $("ajuda-convidado").hidden = eu.role === "socio";
     if (eu.role === "socio") {
       try {
         const u = await pedir("/api/claude/uso");
         $("uso").textContent = `Gasto do Claude este mês: ${u.mesUsd.toFixed(2)} USD de ${u.limiteUsd} USD de limite.`;
-        const c = await pedir("/api/contexto?canal=" + encodeURIComponent(canalAtual));
+        const c = await pedir("/api/contexto?canal=socios");
         $("contexto-texto").value = c.texto;
-        const outro = canalAtual !== "socios";
-        $("contexto-titulo").textContent = outro ? `O que o Claude sabe no canal ${nomeDoCanal(canalAtual)}` : "O que o Claude sabe";
-        $("contexto-ajuda").textContent = outro
-          ? `Notas que o Claude lê quando é chamado neste canal, em vez da memória e das notas dos sócios. ${nomeDoCanal(canalAtual)} não vê estas notas, mas o Claude pode usá-las nas respostas: não ponhas aqui números internos.`
-          : "Notas sobre a Sabi Stays que o Claude lê sempre que é chamado no canal dos sócios (números, decisões, contactos). Só os sócios veem e editam.";
         $("contexto-estado").textContent = "";
       } catch {}
     }
@@ -526,7 +528,7 @@
   $("contexto").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await pedir("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("contexto-texto").value, canal: canalAtual }) });
+      await pedir("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("contexto-texto").value, canal: "socios" }) });
       $("contexto-estado").textContent = "Guardado ✓";
     } catch (err) {
       $("contexto-estado").textContent = err.message;

@@ -143,7 +143,7 @@
 
       <div id="so-socios" hidden>
         <h3>Convidar alguém</h3>
-        <p class="ajuda">Por defeito, cada pessoa de fora (contabilista, advogado, fornecedor) tem um canal privado com os sócios: só vê esse canal, sem acesso ao canal dos sócios, ao arquivo nem à memória. O que se fala lá entra no vosso arquivo.</p>
+        <p class="ajuda">Cada pessoa de fora (contabilista, advogado, fornecedor) tem um canal privado com os sócios: só vê esse canal, sem acesso ao canal dos sócios, às Pastas nem ao Claude (não sabe que ele existe). O que se fala lá entra no vosso arquivo.</p>
         <form id="convidar" class="convidar">
           <input id="conv-nome" type="text" placeholder="Nome (ex.: Ana, advogada)" maxlength="40" required>
           <select id="conv-dias" aria-label="Duração do acesso">
@@ -154,7 +154,6 @@
           </select>
           <select id="conv-canal" aria-label="Onde entra">
             <option value="proprio" selected>Canal próprio (recomendado)</option>
-            <option value="socios">Canal dos sócios</option>
           </select>
           <button type="submit">Criar link</button>
         </form>
@@ -181,9 +180,16 @@
         <button type="button" id="btn-notif" hidden>Ativar notificações</button>
       </div>
 
-      <h3>Como usar o Claude</h3>
-      <p class="ajuda">Escreve <b>@claude</b> numa mensagem e ele responde, tendo em conta a conversa recente e o contexto da Sabi Stays. Sem @claude, ele não intervém.</p>
-      <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada). O Claude vê os últimos anexos quando é chamado. Os sócios têm ainda o <b>Arquivo</b> (ícone de caixa no topo), onde o Claude organiza tudo por temas.</p>
+      <div id="ajuda-socios" hidden>
+        <h3>Como usar o Claude</h3>
+        <p class="ajuda">Escreve <b>@claude</b> numa mensagem no canal dos sócios e ele responde, tendo em conta a conversa recente, a memória e os canais com pessoas de fora. Sem @claude, ele não intervém.</p>
+        <p class="ajuda">Nos canais com pessoas de fora o Claude nunca escreve nem aparece: lê em silêncio, arquiva tudo para vocês e responde sobre esses canais aqui no canal dos sócios.</p>
+        <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada). O Claude vê os últimos anexos quando é chamado. Nas <b>Pastas</b> (à esquerda) o Claude organiza tudo por temas.</p>
+      </div>
+      <div id="ajuda-convidado" hidden>
+        <h3>Ficheiros</h3>
+        <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada).</p>
+      </div>
 
       <button id="btn-sair" class="sair" type="button">Sair deste dispositivo</button>
     </div>

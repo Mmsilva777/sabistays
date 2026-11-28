@@ -79,8 +79,8 @@ Os convidados também se gerem diretamente no chat (botão de membros, no canto 
 Cada pessoa de fora (contabilista, advogado, fornecedor) tem por defeito um canal privado com os sócios:
 
 - Só vê o seu canal: não vê o canal dos sócios, as Pastas, o arquivo, os resumos nem a memória. Na lista de membros só aparecem os sócios.
-- O Claude, nesse canal, lê só as notas desse canal (`canais/<id>.md` na pasta de dados, editáveis no chat: botão de membros com o canal aberto) e a conversa desse canal. Nunca recebe a memória nem o contexto dos sócios.
-- O que se fala no canal entra no arquivo e na memória dos sócios, marcado com o nome do canal. Nada passa no sentido contrário.
+- **O convidado não sabe que o Claude existe.** O Claude nunca escreve nesse canal (um `@claude` lá não faz nada) e não aparece na lista de membros nem na ajuda do convidado.
+- O Claude lê o canal em silêncio: o que lá se diz entra no arquivo e na memória dos sócios, marcado com o nome do canal, e o Claude recebe as mensagens recentes desses canais quando é chamado no canal dos sócios. Para perguntar algo sobre a conversa com o José, chama o Claude no canal dos sócios. Nada passa no sentido contrário.
 - Os sócios veem todos os canais nas Pastas (no telemóvel, botão ☰), com um contador de mensagens novas.
 
 Criar: no chat, botão de membros → Convidar alguém → "Canal próprio"; ou no servidor `sabi-chat novo-convidado "José" 0 --canal jose` (0 = sem prazo).

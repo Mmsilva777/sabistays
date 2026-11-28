@@ -239,7 +239,7 @@ let claudeQueue = Promise.resolve();
 
 function handleClaude(trigger, asker) {
   const canal = trigger.canal || "socios";
-  const noCanal = (m) => m.role === "socio" || Store.canalDe(m) === canal;
+  const noCanal = (m) => m.role === "socio";
   if (!claude.enabled) {
     const msg = store.addMessage({
       authorId: null,
@@ -459,7 +459,9 @@ async function api(req, res, url) {
     const msg = store.addMessage({ authorId: me.id, authorName: me.name, text, anexo, canal });
     if (anexo) ficheiros.ligarMensagem(anexo.id, msg.id);
     broadcastMessage(msg);
-    if (ClaudeBot.isMention(text)) handleClaude(msg, me);
+    // Nos canais com pessoas de fora o Claude nunca escreve (o convidado não sabe que ele existe):
+    // lê tudo em silêncio e os sócios perguntam-lhe sobre esse canal no canal dos sócios.
+    if (canal === "socios" && ClaudeBot.isMention(text)) handleClaude(msg, me);
     agendarArquivo();
     return send(res, 201, { mensagem: msg });
   }
@@ -562,7 +564,7 @@ async function api(req, res, url) {
     }
     const prazo = days ? ` (acesso por ${days} dias)` : "";
     const sys = canal
-      ? store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", canal: canal.id, text: `${me.name} abriu este canal com ${created.member.name}${prazo}. ${created.member.name} só vê este canal; não tem acesso ao canal dos sócios, ao arquivo nem à memória.` })
+      ? store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", canal: canal.id, text: `${me.name} abriu esta conversa com ${created.member.name}${prazo}.` })
       : store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", text: `${me.name} convidou ${created.member.name} para o chat${prazo}. Os convidados só veem as mensagens a partir de agora.` });
     broadcastMessage(sys);
     if (canal) broadcast("canais", { canais: store.canais.map((c) => ({ id: c.id, nome: c.nome })) }, (m) => m.role === "socio");
