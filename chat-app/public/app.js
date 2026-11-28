@@ -1097,10 +1097,17 @@
     return sub;
   }
 
-  async function ligarNotificacoes() {
-    const perm = await Notification.requestPermission();
-    if (perm === "granted") await subscrever();
-    await estadoApp();
+  let ligando = null;
+  function ligarNotificacoes() {
+    // Um só pedido de cada vez (o toque que pede a permissão pode vir de dois sítios ao mesmo tempo).
+    if (!ligando) {
+      ligando = (async () => {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") await subscrever();
+        await estadoApp();
+      })().finally(() => (ligando = null));
+    }
+    return ligando;
   }
 
   async function desligarNotificacoes() {
@@ -1152,16 +1159,30 @@
     notifAtivo = ativo;
     $("btn-notif-teste").hidden = !ativo;
 
-    // Aviso no topo do chat (até ser fechado)
+    // Aviso no topo do chat. O das notificações fica sempre visível (sem ✕) até estarem ativas;
+    // o da instalação pode ser fechado.
     let fechado = false;
     try { fechado = localStorage.getItem("sabi-aviso-app") === "1"; } catch {}
-    const falta = !instalada() || (temPush && !ativo && Notification.permission !== "denied");
-    $("aviso-app").hidden = fechado || !falta;
-    const pedirNotif = temPush && !ativo && Notification.permission === "default";
-    $("aviso-app-texto").textContent = pedirNotif ? "Ativa as notificações para saberes quando chegam mensagens." : "Instala o chat como app no telemóvel e no PC.";
-    $("btn-aviso-app").textContent = pedirNotif ? "Ativar" : "Como?";
-    // Na app instalada, o aviso das notificações não se pode esconder até estarem ativas.
-    if (pedirNotif && instalada()) $("aviso-app").hidden = false;
+    const iosSemApp = ehIOS && !instalada();
+    const notifFalta = !ativo && (temPush || iosSemApp);
+    const bloqueadas = temPush && Notification.permission === "denied";
+    let textoAviso = "";
+    let botao = "Como?";
+    if (bloqueadas) {
+      textoAviso = "As notificações estão bloqueadas neste aparelho. Toca no cadeado ao lado do endereço (ou nas definições do telemóvel) e permite as notificações deste site.";
+      botao = "Ajuda";
+    } else if (notifFalta && iosSemApp) {
+      textoAviso = "No iPhone, as notificações só funcionam com a app instalada no ecrã principal.";
+    } else if (notifFalta) {
+      textoAviso = "Toca em Ativar para receberes as notificações das mensagens.";
+      botao = "Ativar";
+    } else if (!instalada() && !fechado) {
+      textoAviso = "Instala o chat como app no telemóvel e no PC.";
+    }
+    $("aviso-app").hidden = !textoAviso;
+    $("aviso-app-texto").textContent = textoAviso;
+    $("btn-aviso-app").textContent = botao;
+    $("btn-aviso-fechar").hidden = notifFalta || bloqueadas;
     if (!$("boas-vindas").hidden) desenharBoasVindas();
   }
 
@@ -1184,6 +1205,18 @@
       b.disabled = false;
     }
   });
+  // Notificações ativas por defeito: o browser só deixa pedir a permissão depois de um toque,
+  // por isso o primeiro toque em qualquer sítio da app pede-a; a subscrição é feita logo a seguir.
+  let pedidoAutomatico = false;
+  function pedirAoPrimeiroToque() {
+    if (pedidoAutomatico || !eu || !temPush || Notification.permission !== "default") return;
+    if (!$("boas-vindas").hidden) return; // o ecrã de boas-vindas tem o seu próprio botão
+    pedidoAutomatico = true;
+    ligarNotificacoes().catch(() => {});
+  }
+  document.addEventListener("click", pedirAoPrimeiroToque, true);
+  document.addEventListener("keydown", pedirAoPrimeiroToque, true);
+
   $("btn-aviso-app").addEventListener("click", async () => {
     if (temPush && !notifAtivo && Notification.permission === "default") return ligarNotificacoes().catch(() => {});
     if (pedidoInstalar && !instalada()) return $("btn-instalar").click();
