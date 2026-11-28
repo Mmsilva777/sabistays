@@ -1150,6 +1150,7 @@
     }
     $("notif-estado").innerHTML = estado;
     notifAtivo = ativo;
+    $("btn-notif-teste").hidden = !ativo;
 
     // Aviso no topo do chat (até ser fechado)
     let fechado = false;
@@ -1189,6 +1190,22 @@
     $("btn-membros").click();
     setTimeout(() => $("app-titulo").scrollIntoView({ block: "start" }), 50);
   });
+  $("btn-notif-teste").addEventListener("click", async () => {
+    const b = $("btn-notif-teste");
+    b.disabled = true;
+    $("notif-teste-estado").textContent = "A enviar…";
+    try {
+      const r = await pedir("/api/push/teste", { method: "POST", body: "{}" });
+      $("notif-teste-estado").textContent = r.enviadas
+        ? `Enviada para ${r.enviadas} ${r.enviadas === 1 ? "aparelho" : "aparelhos"}${r.falhadas ? ` (${r.falhadas} falharam)` : ""}. Deve aparecer dentro de segundos.`
+        : `Não foi possível entregar (${r.erros.join(", ")}). Desliga e volta a ativar as notificações.`;
+    } catch (err) {
+      $("notif-teste-estado").textContent = err.message;
+    } finally {
+      b.disabled = false;
+    }
+  });
+
   $("btn-aviso-fechar").addEventListener("click", () => {
     $("aviso-app").hidden = true;
     try { localStorage.setItem("sabi-aviso-app", "1"); } catch {}

@@ -9,12 +9,12 @@ self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
     // Se o chat estiver aberto e à frente, não incomoda.
     const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (janelas.some((j) => j.visibilityState === "visible" && j.focused)) return;
+    if (!d.teste && janelas.some((j) => j.visibilityState === "visible" && j.focused)) return;
     const atuais = await self.registration.getNotifications({ tag: "sabi-chat" });
     const n = atuais.length ? (atuais[0].data && atuais[0].data.n) || 1 : 0;
     await self.registration.showNotification(d.titulo || "Sabi Stays", {
       body: n ? `${d.corpo || ""}\n(+${n} ${n === 1 ? "mensagem" : "mensagens"})` : d.corpo || "Nova mensagem",
-      tag: "sabi-chat",
+      tag: d.teste ? "sabi-chat-teste" : "sabi-chat",
       renotify: true,
       icon: "/img/icon-192.png",
       badge: "/img/badge-96.png",

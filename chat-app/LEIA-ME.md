@@ -63,6 +63,7 @@ No VPS atual, o projeto guesttv (em `/opt/guesttv`, Docker Compose) já tem um C
 | Ver membros (e quem já entrou) | `sabi-chat lista` |
 | Convidar alguém de fora com canal próprio (ex.: o contabilista) | `sabi-chat novo-convidado "José" 0 --canal jose` |
 | Ver os canais | `sabi-chat canais` |
+| Testar as notificações de alguém | `sabi-chat testar-notificacao Marco` (ou no chat: botão de membros → "Enviar notificação de teste") |
 | Link novo para alguém que mudou de telemóvel | `sabi-chat novo-link <id>` |
 | Retirar ou devolver o acesso | `sabi-chat desativar <id>` / `sabi-chat ativar <id>` |
 | Atualizar o chat para a versão mais recente | `cd /opt/sabistays && git pull && bash chat-app/deploy/atualizar.sh` |

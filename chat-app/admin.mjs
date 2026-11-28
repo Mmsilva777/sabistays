@@ -41,6 +41,16 @@ try {
       if (canal) console.log(`As notas do Claude para este canal editam-se no chat (botão de membros, com o canal ${canal.nome} aberto).`);
       break;
     }
+    case "testar-notificacao": {
+      const alvo = store.members.find((m) => m.id === a || m.name.toLowerCase() === String(a || "").toLowerCase());
+      if (!alvo) throw new Error("membro não encontrado (usa o nome ou o id de 'lista')");
+      const push = new Push(dados);
+      const n = push.contar(alvo.id);
+      if (!n) { console.log(`${alvo.name} ainda não ativou as notificações em nenhum aparelho.`); break; }
+      const r = await push.testar(alvo.id, alvo.name.split(/\s+/)[0]);
+      console.log(`Notificação de teste para ${alvo.name}: ${r.enviadas} de ${n} aparelho(s) OK${r.falhadas ? `, ${r.falhadas} falharam (${r.erros.join(", ")})` : ""}.`);
+      break;
+    }
     case "canais":
       for (const c of store.canais) console.log(`${c.id.padEnd(20)}  ${c.nome}`);
       break;
@@ -65,7 +75,7 @@ try {
       break;
     }
     default:
-      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | novo-link <id> | desativar <id> | ativar <id>");
+      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | testar-notificacao <nome> | novo-link <id> | desativar <id> | ativar <id>");
   }
 } catch (e) {
   console.error("Erro:", e.message);
