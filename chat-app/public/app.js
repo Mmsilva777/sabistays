@@ -9,6 +9,9 @@
   let membros = [];
   let online = new Set();
   let mensagens = [];
+  let canais = [{ id: "socios", nome: "Sócios" }];
+  let canalAtual = "socios";
+  const porLer = {}; // canal -> mensagens novas noutros canais (só sócios)
   let naoLidas = 0;
   let eventos = null;
   const tituloBase = document.title;
@@ -46,6 +49,13 @@
       const r = await pedir("/api/eu");
       eu = r.membro;
       maxMb = r.maxMb || maxMb;
+      canais = r.canais || canais;
+      if (eu.role !== "socio") canalAtual = canais[0]?.id || "socios";
+      else {
+        try { const c = localStorage.getItem("sabi-canal"); if (canais.some((x) => x.id === c)) canalAtual = c; } catch {}
+        // Canais com mensagens desde a última visita.
+        for (const c of canais) if (c.id !== canalAtual && c.ultima && c.ultima > lidoEm(c.id)) porLer[c.id] = "•";
+      }
     } catch {
       mostrarPorta();
       return;
@@ -56,10 +66,8 @@
     $("btn-arquivo").hidden = eu.role !== "socio";
     $("pastas").hidden = $("btn-pastas").hidden = eu.role !== "socio";
     if (eu.role === "socio") await carregarNomesTemas();
-    const r = await pedir("/api/mensagens");
-    mensagens = r.mensagens;
-    $("mais").hidden = mensagens.length < 150;
-    desenharTudo();
+    desenharCanais();
+    await carregarCanal();
     ligarEventos();
     estadoApp();
     if (linkUsado && !instalada()) mostrarBoasVindas();
@@ -188,13 +196,24 @@
     if (!mensagens.length) {
       const d = document.createElement("div");
       d.className = "sistema";
-      d.textContent = "Ainda não há mensagens. Diz olá, ou escreve @claude para chamar o assistente.";
+      d.textContent = canalAtual === "socios"
+        ? "Ainda não há mensagens. Diz olá, ou escreve @claude para chamar o assistente."
+        : `Canal privado com ${nomeDoCanal(canalAtual)}. Ainda não há mensagens. Escreve @claude para chamar o assistente (aqui ele só usa as notas deste canal).`;
       lista.append(d);
     }
     lista.scrollTop = manterPosicao ? posicao : lista.scrollHeight;
   }
 
   function juntarMensagem(m) {
+    if ((m.canal || "socios") !== canalAtual) {
+      // Mensagem noutro canal (só os sócios as recebem): marcar como por ler.
+      if (m.authorId !== eu.id) {
+        porLer[m.canal || "socios"] = (typeof porLer[m.canal || "socios"] === "number" ? porLer[m.canal || "socios"] : 0) + 1;
+        desenharCanais();
+      }
+      return;
+    }
+    marcarLido(canalAtual, m.at);
     if (mensagens.some((x) => x.id === m.id)) return;
     const pertoDoFim = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 120;
     mensagens.push(m);
@@ -234,7 +253,13 @@
       if (!$("arquivo").hidden && !temaAberto) abrirArquivo();
     });
     eventos.addEventListener("claude", (e) => {
-      $("escrevendo").hidden = !JSON.parse(e.data).escrevendo;
+      const d = JSON.parse(e.data);
+      if ((d.canal || "socios") === canalAtual) $("escrevendo").hidden = !d.escrevendo;
+    });
+    eventos.addEventListener("canais", (e) => {
+      const novos = JSON.parse(e.data).canais;
+      for (const c of novos) if (!canais.some((x) => x.id === c.id)) canais.push(c);
+      desenharCanais();
     });
     eventos.addEventListener("error", async () => {
       $("estado").textContent = "sem ligação, a tentar de novo…";
@@ -267,7 +292,7 @@
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden || !eu) return;
     try {
-      const r = await pedir("/api/mensagens");
+      const r = await pedir("/api/mensagens?canal=" + encodeURIComponent(canalAtual));
       mensagens = r.mensagens;
       desenharTudo();
     } catch {}
@@ -297,7 +322,7 @@
     try {
       let anexo = null;
       if (ficheiroEscolhido) anexo = await enviarFicheiro(ficheiroEscolhido);
-      const r = await pedir("/api/mensagens", { method: "POST", body: JSON.stringify({ texto: t, anexo }) });
+      const r = await pedir("/api/mensagens", { method: "POST", body: JSON.stringify({ texto: t, anexo, canal: canalAtual }) });
       limparFicheiro();
       texto.value = "";
       ajustarAltura();
@@ -329,12 +354,65 @@
   $("btn-mais").addEventListener("click", async () => {
     if (!mensagens.length) return;
     const alturaAntes = lista.scrollHeight;
-    const r = await pedir("/api/mensagens?antes=" + encodeURIComponent(mensagens[0].at));
+    const r = await pedir("/api/mensagens?canal=" + encodeURIComponent(canalAtual) + "&antes=" + encodeURIComponent(mensagens[0].at));
     mensagens = r.mensagens.concat(mensagens);
     $("mais").hidden = r.mensagens.length < 150;
     desenharTudo();
     lista.scrollTop = lista.scrollHeight - alturaAntes;
   });
+
+  // ---------- canais ----------
+
+  const fmtCurtoF = new Intl.DateTimeFormat("pt-PT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  function fmtCurto(iso) { return iso ? fmtCurtoF.format(new Date(iso)) : ""; }
+  function nomeDoCanal(id) { return (canais.find((c) => c.id === id) || { nome: id }).nome; }
+  function lidoEm(id) { try { return localStorage.getItem("sabi-lido-" + id) || ""; } catch { return ""; } }
+  function marcarLido(id, at) { try { if (at > lidoEm(id)) localStorage.setItem("sabi-lido-" + id, at); } catch {} }
+
+  async function carregarCanal() {
+    const r = await pedir("/api/mensagens?canal=" + encodeURIComponent(canalAtual));
+    mensagens = r.mensagens;
+    $("mais").hidden = mensagens.length < 150;
+    if (mensagens.length) marcarLido(canalAtual, mensagens[mensagens.length - 1].at);
+    $("titulo-canal").textContent = `Sabi Stays · ${nomeDoCanal(canalAtual)}`;
+    $("escrevendo").hidden = true;
+    desenharTudo();
+  }
+
+  async function mudarCanal(id) {
+    if (id === canalAtual) return;
+    canalAtual = id;
+    delete porLer[id];
+    try { localStorage.setItem("sabi-canal", id); } catch {}
+    desenharCanais();
+    $("arquivo").hidden = true;
+    marcarPasta(null);
+    fecharPastas();
+    limparFicheiro();
+    await carregarCanal();
+    texto.focus();
+  }
+
+  function desenharCanais() {
+    const nav = $("canais-lista");
+    nav.innerHTML = canais
+      .map((c) => {
+        const n = porLer[c.id];
+        const inicial = c.id === "socios" ? "S" : c.nome.slice(0, 1).toUpperCase();
+        return `<button type="button" class="canal${c.id === canalAtual ? " ativo" : ""}" data-canal="${escapar(c.id)}"><span class="ic" style="background:${c.id === "socios" ? "var(--azul)" : corDe(c.id)}">${escapar(inicial)}</span><span class="nome">${escapar(c.id === "socios" ? "Sócios" : c.nome)}</span>${n ? `<span class="badge">${n}</span>` : ""}</button>`;
+      })
+      .join("");
+    nav.querySelectorAll(".canal").forEach((b) => (b.onclick = () => mudarCanal(b.dataset.canal)));
+    // No telemóvel, um ponto no botão ☰ avisa que há mensagens noutros canais.
+    const btn = $("btn-pastas");
+    btn.querySelector(".badge-total")?.remove();
+    if (Object.keys(porLer).length) {
+      const s = document.createElement("span");
+      s.className = "badge-total";
+      s.textContent = "•";
+      btn.append(s);
+    }
+  }
 
   // ---------- membros e convites ----------
 
@@ -356,18 +434,20 @@
       const li = document.createElement("li");
       if (m.active === false) li.classList.add("inativo");
       const expirou = m.expiresAt && new Date(m.expiresAt) < new Date();
-      let sub = m.role === "socio" ? "sócio" : "convidado";
+      let sub = m.role === "socio" ? "sócio" : `convidado · canal ${nomeDoCanal(m.canal || "socios")}`;
+      if (eu.role === "socio" && m.id !== eu.id) sub += online.has(m.id) ? " · online" : m.entrou ? ` · visto ${fmtCurto(m.vistoEm || m.entrou)}` : " · sem registo de entrada";
       if (m.expiresAt) sub += ` · ${expirou ? "expirou" : "até"} ${new Date(m.expiresAt).toLocaleDateString("pt-PT")}`;
       if (m.active === false) sub += " · sem acesso";
       if (m.id === eu.id) sub += " · tu";
       li.innerHTML = `<span class="bola${online.has(m.id) ? " on" : ""}" style="background:${corDe(m.id)}">${escapar(m.name.slice(0, 1).toUpperCase())}</span><span class="info"><b>${escapar(m.name)}</b><small>${escapar(sub)}</small></span>`;
-      if (eu.role === "socio" && m.role === "convidado") {
+      if (eu.role === "socio" && m.id !== eu.id) {
         const acoes = document.createElement("span");
         acoes.className = "acoes";
         const bLink = document.createElement("button");
         bLink.type = "button";
         bLink.textContent = "Novo link";
         bLink.onclick = async () => {
+          if (!confirm(`Gerar um link novo para ${m.name}? O link antigo deixa de funcionar e terás de lhe enviar o novo em privado.`)) return;
           const r = await pedir(`/api/membros/${m.id}/novo-link`, { method: "POST", body: "{}" });
           mostrarLink(r.link);
           await carregarMembros();
@@ -382,7 +462,8 @@
           await carregarMembros();
           desenharMembros();
         };
-        acoes.append(bLink, bAcesso);
+        acoes.append(bLink);
+        if (m.role === "convidado") acoes.append(bAcesso);
         li.append(acoes);
       }
       ul.append(li);
@@ -404,8 +485,13 @@
       try {
         const u = await pedir("/api/claude/uso");
         $("uso").textContent = `Gasto do Claude este mês: ${u.mesUsd.toFixed(2)} USD de ${u.limiteUsd} USD de limite.`;
-        const c = await pedir("/api/contexto");
+        const c = await pedir("/api/contexto?canal=" + encodeURIComponent(canalAtual));
         $("contexto-texto").value = c.texto;
+        const outro = canalAtual !== "socios";
+        $("contexto-titulo").textContent = outro ? `O que o Claude sabe no canal ${nomeDoCanal(canalAtual)}` : "O que o Claude sabe";
+        $("contexto-ajuda").textContent = outro
+          ? `Notas que o Claude lê quando é chamado neste canal, em vez da memória e das notas dos sócios. ${nomeDoCanal(canalAtual)} não vê estas notas, mas o Claude pode usá-las nas respostas: não ponhas aqui números internos.`
+          : "Notas sobre a Sabi Stays que o Claude lê sempre que é chamado no canal dos sócios (números, decisões, contactos). Só os sócios veem e editam.";
         $("contexto-estado").textContent = "";
       } catch {}
     }
@@ -424,10 +510,12 @@
     try {
       const r = await pedir("/api/convidados", {
         method: "POST",
-        body: JSON.stringify({ nome: $("conv-nome").value, dias: Number($("conv-dias").value) }),
+        body: JSON.stringify({ nome: $("conv-nome").value, dias: Number($("conv-dias").value), canal: $("conv-canal").value }),
       });
       $("conv-nome").value = "";
       mostrarLink(r.link);
+      if (r.canal && !canais.some((c) => c.id === r.canal.id)) canais.push(r.canal);
+      desenharCanais();
       await carregarMembros();
       desenharMembros();
     } catch (err) {
@@ -438,7 +526,7 @@
   $("contexto").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await pedir("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("contexto-texto").value }) });
+      await pedir("/api/contexto", { method: "PUT", body: JSON.stringify({ texto: $("contexto-texto").value, canal: canalAtual }) });
       $("contexto-estado").textContent = "Guardado ✓";
     } catch (err) {
       $("contexto-estado").textContent = err.message;
@@ -514,7 +602,7 @@
       escolherFicheiro(f);
       try {
         const anexo = await enviarFicheiro(f);
-        const r = await pedir("/api/mensagens", { method: "POST", body: JSON.stringify({ texto: "", anexo }) });
+        const r = await pedir("/api/mensagens", { method: "POST", body: JSON.stringify({ texto: "", anexo, canal: canalAtual }) });
         juntarMensagem(r.mensagem);
       } catch (err) {
         alertaSistema(`Não foi possível enviar "${f.name}": ${err.message}`);

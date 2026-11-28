@@ -29,7 +29,41 @@ if (!fs.existsSync(CONTEXT_FILE)) {
 const arquivo = new Arquivo(DATA_DIR);
 const ficheiros = new Ficheiros(DATA_DIR);
 const push = new Push(DATA_DIR);
-const claude = new ClaudeBot({ store, contextFile: CONTEXT_FILE, arquivo, ficheiros });
+const CANAIS_DIR = path.join(DATA_DIR, "canais");
+fs.mkdirSync(CANAIS_DIR, { recursive: true, mode: 0o700 });
+// Contexto de um canal com convidado: o Claude lê só isto nesse canal (nunca o contexto nem a memória dos sócios).
+function contextoCanalFile(canal) {
+  return canal === "socios" ? CONTEXT_FILE : path.join(CANAIS_DIR, `${canal}.md`);
+}
+function garantirContextoCanal(canal, convidado) {
+  const f = contextoCanalFile(canal.id);
+  if (canal.id === "socios" || fs.existsSync(f)) return;
+  const texto = `Canal privado da Sabi Stays com ${convidado || canal.nome}.
+
+Sabi Stays: empresa em constituição, de gestão de alojamento de curta duração na Ilha do Sal, Cabo Verde.
+Sócios: Marco, Lisa e Fernando.
+
+Papel de ${convidado || canal.nome}: (os sócios escrevem aqui, por exemplo: contabilista e consultor em Cabo Verde, trata da constituição da empresa)
+
+Assuntos em curso neste canal: (por exemplo: constituição, CAF, CAE, procurações, licenças)
+
+Este texto é lido pelo Claude só neste canal. Não ponhas aqui números internos (margens, comissões, acordos entre sócios).
+`;
+  fs.writeFileSync(f, texto, { mode: 0o600 });
+}
+for (const c of store.canais) garantirContextoCanal(c);
+const claude = new ClaudeBot({
+  store,
+  contextFile: CONTEXT_FILE,
+  contextoCanal: (id) => {
+    const c = store.getCanal(id);
+    if (c) garantirContextoCanal(c);
+    return contextoCanalFile(id);
+  },
+  arquivo,
+  ficheiros,
+  online: () => new Set([...clients].map((c) => c.member.id)),
+});
 // Arquivo automático: corre quando há ARQUIVO_LOTE mensagens novas ou ao fim de ARQUIVO_PAUSA_MIN minutos sem conversa.
 const ARQUIVO_LOTE = Number(process.env.ARQUIVO_LOTE || 25);
 const ARQUIVO_PAUSA_MIN = Number(process.env.ARQUIVO_PAUSA_MIN || 10);
@@ -117,8 +151,9 @@ function currentMember(req) {
 
 function publicMember(m, full = false) {
   const base = { id: m.id, name: m.name, role: m.role };
+  if (m.canal) base.canal = m.canal;
   if (!full) return base;
-  return { ...base, active: m.active, createdAt: m.createdAt, expiresAt: m.expiresAt };
+  return { ...base, active: m.active, createdAt: m.createdAt, expiresAt: m.expiresAt, entrou: m.firstLoginAt || null, vistoEm: m.lastSeenAt || null };
 }
 
 function inviteLink(req, token) {
@@ -150,9 +185,10 @@ function broadcast(event, data, filter = () => true) {
 }
 
 function podeVer(m, msg) {
-  // Convidados só recebem mensagens posteriores à sua entrada e nunca os alertas só para sócios.
-  return (!m.seesFrom || msg.at >= m.seesFrom) && (!msg.soSocios || m.role === "socio");
+  // Convidados: só o seu canal, só depois de entrarem (no canal dos sócios) e nunca os alertas só para sócios.
+  return Store.podeVer(m, msg);
 }
+const nomeCanal = (id) => store.getCanal(id || "socios")?.nome || id;
 
 function broadcastMessage(msg) {
   broadcast("mensagem", msg, (m) => podeVer(m, msg));
@@ -172,7 +208,7 @@ async function notificar(msg) {
     const primeiro = m.name.split(/\s+/)[0];
     const mencao = new RegExp(`(^|[^\\w@])@(${primeiro.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|todos)\\b`, "i").test(msg.text || "");
     return {
-      titulo: mencao ? `${msg.authorName} mencionou-te` : msg.kind === "claude" ? "Claude" : msg.authorName,
+      titulo: (mencao ? `${msg.authorName} mencionou-te` : msg.kind === "claude" ? "Claude" : msg.authorName) + (msg.canal && m.role === "socio" ? ` · ${nomeCanal(msg.canal)}` : ""),
       corpo: msg.anexo && corpoBase ? `📎 ${corpo}` : corpo,
       urgente: mencao,
       id: msg.id,
@@ -202,11 +238,14 @@ setInterval(() => {
 let claudeQueue = Promise.resolve();
 
 function handleClaude(trigger, asker) {
+  const canal = trigger.canal || "socios";
+  const noCanal = (m) => m.role === "socio" || Store.canalDe(m) === canal;
   if (!claude.enabled) {
     const msg = store.addMessage({
       authorId: null,
       authorName: "Sistema",
       kind: "sistema",
+      canal,
       text: "O Claude ainda não está ligado: falta configurar a chave da API no servidor (ver LEIA-ME).",
     });
     broadcastMessage(msg);
@@ -217,6 +256,7 @@ function handleClaude(trigger, asker) {
       authorId: null,
       authorName: "Sistema",
       kind: "sistema",
+      canal,
       text: `O Claude atingiu o limite de gasto deste mês (${MONTHLY_LIMIT_USD} USD). Volta no início do próximo mês, ou aumentem o limite no servidor.`,
     });
     broadcastMessage(msg);
@@ -227,17 +267,18 @@ function handleClaude(trigger, asker) {
       authorId: null,
       authorName: "Sistema",
       kind: "sistema",
+      canal,
       text: `${asker.name}, chamaste o Claude muitas vezes na última hora. Tenta daqui a pouco.`,
     });
     broadcastMessage(msg);
     return;
   }
   claudeQueue = claudeQueue.then(async () => {
-    broadcast("claude", { escrevendo: true });
+    broadcast("claude", { escrevendo: true, canal }, noCanal);
     try {
       const { text, costUsd } = await claude.reply(trigger, asker);
       store.addUsage(costUsd);
-      const msg = store.addMessage({ authorId: "claude", authorName: "Claude", kind: "claude", text, replyTo: trigger.id });
+      const msg = store.addMessage({ authorId: "claude", authorName: "Claude", kind: "claude", text, replyTo: trigger.id, canal });
       broadcastMessage(msg);
       agendarArquivo();
     } catch (err) {
@@ -246,11 +287,12 @@ function handleClaude(trigger, asker) {
         authorId: null,
         authorName: "Sistema",
         kind: "sistema",
+      canal,
         text: "O Claude não conseguiu responder agora (erro na ligação à API). Tentem outra vez daqui a pouco.",
       });
       broadcastMessage(msg);
     } finally {
-      broadcast("claude", { escrevendo: false });
+      broadcast("claude", { escrevendo: false, canal }, noCanal);
     }
   });
 }
@@ -273,7 +315,7 @@ async function correrArquivo(motivo) {
       const lote = pendentes.slice(0, 80);
       const idx = store.messages.findIndex((m) => m.id === lote[0].id);
       const anterior = store.messages.slice(Math.max(0, idx - 10), idx).filter((m) => m.kind !== "sistema");
-      const { resultado, usage } = await arquivarLote({ client: arquivoClient, model: MODEL, arquivo, lote, contextoAnterior: anterior });
+      const { resultado, usage } = await arquivarLote({ client: arquivoClient, model: MODEL, arquivo, lote, contextoAnterior: anterior, nomeCanal });
       store.addUsage(estimateCost(usage));
       arquivo.aplicar(resultado, lote);
       publicarAlerta(resultado.alerta);
@@ -322,7 +364,7 @@ function podeVerFicheiro(me, f) {
   if (!f.mensagemId) return f.autorId === me.id; // ainda não publicado: só quem enviou
   const msg = store.messages.find((m) => m.id === f.mensagemId);
   if (!msg) return false;
-  return !me.seesFrom || msg.at >= me.seesFrom;
+  return Store.podeVer(me, msg);
 }
 
 function servirFicheiro(req, res, file, tipo, nome, inline) {
@@ -369,6 +411,7 @@ async function api(req, res, url) {
     const { token } = await readJson(req);
     const m = store.findByToken(String(token || ""));
     if (!m) return send(res, 401, { erro: "link inválido ou expirado" });
+    store.marcarPresenca(m.id, { entrada: true });
     const maxAge = m.expiresAt ? Math.max(60, Math.floor((new Date(m.expiresAt) - Date.now()) / 1000)) : 60 * 60 * 24 * 365;
     const cookie = `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
     return send(res, 200, { ok: true, membro: publicMember(m) }, { "Set-Cookie": cookie });
@@ -382,20 +425,29 @@ async function api(req, res, url) {
   if (!me) return send(res, 401, { erro: "sessão em falta" });
 
   if (p === "/api/eu" && method === "GET") {
-    return send(res, 200, { membro: publicMember(me), claude: claude.enabled, maxMb: MAX_MB });
+    const canais = me.role === "socio" ? store.canais.map((c) => {
+      const ultima = store.messages.findLast((m) => (m.canal || "socios") === c.id);
+      return { id: c.id, nome: c.nome, ultima: ultima?.at || null };
+    }) : [store.getCanal(Store.canalDe(me)) || { id: "socios", nome: "Sócios" }].map((c) => ({ id: c.id, nome: c.nome }));
+    return send(res, 200, { membro: publicMember(me), claude: claude.enabled, maxMb: MAX_MB, canais });
   }
 
   if (p === "/api/mensagens" && method === "GET") {
     const before = url.searchParams.get("antes");
-    let mensagens = store.visibleTo(me, { before, limit: 150 });
+    const canalPedido = url.searchParams.get("canal") || "socios";
+    if (!store.getCanal(canalPedido)) return send(res, 404, { erro: "canal não encontrado" });
+    let mensagens = store.visibleTo(me, { before, limit: 150, canal: canalPedido });
     if (me.role === "socio") mensagens = mensagens.map((m) => ({ ...m, temas: arquivo.temasDe(m.id) }));
     return send(res, 200, { mensagens });
   }
 
   if (p === "/api/mensagens" && method === "POST") {
     if (rateLimited(`msg:${me.id}`, 40, 60_000)) return send(res, 429, { erro: "estás a enviar mensagens demasiado depressa" });
-    const { texto, anexo: anexoId } = await readJson(req);
+    const { texto, anexo: anexoId, canal: canalPedido } = await readJson(req);
     const text = String(texto || "").trim();
+    // Os convidados escrevem sempre no seu canal; os sócios escolhem.
+    const canal = me.role === "socio" ? String(canalPedido || "socios") : Store.canalDe(me);
+    if (!store.getCanal(canal)) return send(res, 400, { erro: "canal não encontrado" });
     let anexo = null;
     if (anexoId) {
       const f = ficheiros.get(String(anexoId));
@@ -404,7 +456,7 @@ async function api(req, res, url) {
     }
     if (!text && !anexo) return send(res, 400, { erro: "mensagem vazia" });
     if (text.length > 8000) return send(res, 400, { erro: "mensagem demasiado longa" });
-    const msg = store.addMessage({ authorId: me.id, authorName: me.name, text, anexo });
+    const msg = store.addMessage({ authorId: me.id, authorName: me.name, text, anexo, canal });
     if (anexo) ficheiros.ligarMensagem(anexo.id, msg.id);
     broadcastMessage(msg);
     if (ClaudeBot.isMention(text)) handleClaude(msg, me);
@@ -424,6 +476,7 @@ async function api(req, res, url) {
     const client = { res, member: me, cid: crypto.randomUUID(), visivel: url.searchParams.get("visivel") !== "0" };
     res.write(`event: ola\ndata: ${JSON.stringify({ cid: client.cid })}\n\n`);
     clients.add(client);
+    store.marcarPresenca(me.id);
     broadcastPresence();
     req.on("close", () => {
       clients.delete(client);
@@ -482,7 +535,8 @@ async function api(req, res, url) {
   }
 
   if (p === "/api/membros" && method === "GET") {
-    const list = me.role === "socio" ? store.members : store.members.filter((m) => m.active);
+    // Convidados só veem os sócios e quem está no mesmo canal.
+    const list = me.role === "socio" ? store.members : store.members.filter((m) => m.active && (m.role === "socio" || Store.canalDe(m) === Store.canalDe(me)));
     return send(res, 200, { membros: list.map((m) => publicMember(m, me.role === "socio")) });
   }
 
@@ -490,36 +544,42 @@ async function api(req, res, url) {
   if (me.role !== "socio") return send(res, 403, { erro: "só os sócios podem fazer isto" });
 
   if (p === "/api/convidados" && method === "POST") {
-    const { nome, dias } = await readJson(req);
+    const { nome, dias, canal: tipoCanal } = await readJson(req);
     const days = Math.min(365, Math.max(0, Number(dias) || 0));
     const expiresAt = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
     let created;
+    let canal = null;
     try {
-      created = store.addMember({ name: nome, role: "convidado", createdBy: me.id, expiresAt });
+      // Por defeito, cada pessoa de fora tem o seu canal privado com os sócios.
+      if (tipoCanal !== "socios") {
+        canal = tipoCanal && tipoCanal !== "proprio" ? store.getCanal(String(tipoCanal)) : null;
+        if (!canal || canal.id === "socios") canal = store.addCanal({ nome: String(nome || "").trim() });
+        garantirContextoCanal(canal, String(nome || "").trim());
+      }
+      created = store.addMember({ name: nome, role: "convidado", createdBy: me.id, expiresAt, canal: canal?.id || null });
     } catch (e) {
       return send(res, 400, { erro: e.message });
     }
-    const sys = store.addMessage({
-      authorId: null,
-      authorName: "Sistema",
-      kind: "sistema",
-      text: `${me.name} convidou ${created.member.name} para o chat${days ? ` (acesso por ${days} dias)` : ""}. Os convidados só veem as mensagens a partir de agora.`,
-    });
+    const prazo = days ? ` (acesso por ${days} dias)` : "";
+    const sys = canal
+      ? store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", canal: canal.id, text: `${me.name} abriu este canal com ${created.member.name}${prazo}. ${created.member.name} só vê este canal; não tem acesso ao canal dos sócios, ao arquivo nem à memória.` })
+      : store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", text: `${me.name} convidou ${created.member.name} para o chat${prazo}. Os convidados só veem as mensagens a partir de agora.` });
     broadcastMessage(sys);
-    return send(res, 201, { membro: publicMember(created.member, true), link: inviteLink(req, created.token) });
+    if (canal) broadcast("canais", { canais: store.canais.map((c) => ({ id: c.id, nome: c.nome })) }, (m) => m.role === "socio");
+    return send(res, 201, { membro: publicMember(created.member, true), link: inviteLink(req, created.token), canal });
   }
 
   const m = p.match(/^\/api\/membros\/([a-f0-9]{16})\/(desativar|ativar|novo-link)$/);
   if (m && method === "POST") {
     const target = store.getMember(m[1]);
     if (!target) return send(res, 404, { erro: "membro não encontrado" });
-    // Pelo chat só se gerem convidados; os sócios gerem-se no servidor (admin.mjs).
-    if (target.role !== "convidado") return send(res, 403, { erro: "os sócios gerem-se no servidor" });
     if (m[2] === "novo-link") {
       const { token } = store.resetToken(target.id);
       push.cancelar(target.id);
       return send(res, 200, { link: inviteLink(req, token) });
     }
+    // Retirar ou devolver o acesso a um sócio só no servidor (admin.mjs).
+    if (target.role !== "convidado") return send(res, 403, { erro: "o acesso dos sócios gere-se no servidor" });
     store.setActive(target.id, m[2] === "ativar");
     if (m[2] === "desativar") {
       for (const c of clients) if (c.member.id === target.id) { c.res.end(); clients.delete(c); }
@@ -531,16 +591,24 @@ async function api(req, res, url) {
   }
 
   if (p === "/api/contexto" && method === "GET") {
-    return send(res, 200, { texto: fs.existsSync(CONTEXT_FILE) ? fs.readFileSync(CONTEXT_FILE, "utf8") : "" });
+    const c = store.getCanal(url.searchParams.get("canal") || "socios");
+    if (!c) return send(res, 404, { erro: "canal não encontrado" });
+    garantirContextoCanal(c);
+    const f = contextoCanalFile(c.id);
+    return send(res, 200, { texto: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "", canal: c });
   }
 
   if (p === "/api/contexto" && method === "PUT") {
-    const { texto } = await readJson(req, 120_000);
+    const { texto, canal: canalId } = await readJson(req, 120_000);
+    const c = store.getCanal(String(canalId || "socios"));
+    if (!c) return send(res, 404, { erro: "canal não encontrado" });
     const t = String(texto || "");
     if (t.length > 100_000) return send(res, 400, { erro: "texto demasiado longo" });
-    fs.writeFileSync(CONTEXT_FILE + ".tmp", t, { mode: 0o600 });
-    fs.renameSync(CONTEXT_FILE + ".tmp", CONTEXT_FILE);
-    const sys = store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", text: `${me.name} atualizou o que o Claude sabe sobre a Sabi Stays.` });
+    const f = contextoCanalFile(c.id);
+    fs.writeFileSync(f + ".tmp", t, { mode: 0o600 });
+    fs.renameSync(f + ".tmp", f);
+    // O aviso fica no canal dos sócios: o convidado não precisa de saber que o contexto mudou.
+    const sys = store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", text: c.id === "socios" ? `${me.name} atualizou o que o Claude sabe sobre a Sabi Stays.` : `${me.name} atualizou o que o Claude sabe no canal ${c.nome}.` });
     broadcastMessage(sys);
     return send(res, 200, { ok: true });
   }

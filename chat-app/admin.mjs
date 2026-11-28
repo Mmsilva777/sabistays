@@ -1,6 +1,9 @@
 // Gestão dos membros a partir do servidor.
 //   node admin.mjs novo-socio "Marco"      cria um sócio e mostra o link pessoal
-//   node admin.mjs novo-convidado "Ana" 30 cria um convidado com acesso por 30 dias (0 = sem prazo)
+//   node admin.mjs novo-convidado "Ana" 30 cria um convidado no canal dos sócios, com acesso por 30 dias (0 = sem prazo)
+//   node admin.mjs novo-convidado "José" 0 --canal jose
+//                                          cria um convidado com canal privado só dele e dos sócios
+//   node admin.mjs canais                  mostra os canais
 //   node admin.mjs lista                   mostra todos os membros
 //   node admin.mjs novo-link <id>          gera um link novo (o antigo deixa de funcionar)
 //   node admin.mjs desativar <id>          retira o acesso
@@ -18,7 +21,10 @@ const desligarNotificacoes = (id) => new Push(dados).cancelar(id);
 const base = (process.env.URL_PUBLICO || `http://localhost:${process.env.PORT || 8787}`).replace(/\/$/, "");
 const link = (token) => `${base}/entrar#${token}`;
 
-const [cmd, a, b] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const iCanal = args.indexOf("--canal");
+const canalArg = iCanal >= 0 ? args.splice(iCanal, 2)[1] : null;
+const [cmd, a, b] = args;
 try {
   switch (cmd) {
     case "novo-socio": {
@@ -29,13 +35,19 @@ try {
     case "novo-convidado": {
       const days = Number(b) || 0;
       const expiresAt = days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
-      const { member, token } = store.addMember({ name: a, role: "convidado", expiresAt });
-      console.log(`Convidado ${member.name} criado (id ${member.id}).\nLink:\n${link(token)}`);
+      const canal = canalArg ? store.addCanal({ id: canalArg, nome: a }) : null;
+      const { member, token } = store.addMember({ name: a, role: "convidado", expiresAt, canal: canal?.id || null });
+      console.log(`Convidado ${member.name} criado (id ${member.id})${canal ? `, com canal próprio "${canal.nome}" (${canal.id})` : ", no canal dos sócios"}.\nLink (enviar só a esta pessoa; ao abri-lo, o chat guia a instalação da app):\n${link(token)}`);
+      if (canal) console.log(`As notas do Claude para este canal editam-se no chat (botão de membros, com o canal ${canal.nome} aberto).`);
       break;
     }
+    case "canais":
+      for (const c of store.canais) console.log(`${c.id.padEnd(20)}  ${c.nome}`);
+      break;
     case "lista":
       for (const m of store.members) {
-        console.log(`${m.id}  ${m.role.padEnd(9)}  ${m.active ? "ativo   " : "inativo "}  ${m.name}${m.expiresAt ? `  (até ${m.expiresAt.slice(0, 10)})` : ""}`);
+        const entrou = m.firstLoginAt ? `entrou ${m.firstLoginAt.slice(0, 10)}` : "ainda não entrou";
+        console.log(`${m.id}  ${m.role.padEnd(9)}  ${m.active ? "ativo   " : "inativo "}  ${m.name}${m.canal ? `  [canal ${m.canal}]` : ""}${m.expiresAt ? `  (até ${m.expiresAt.slice(0, 10)})` : ""}  · ${entrou}`);
       }
       if (!store.members.length) console.log("Ainda não há membros.");
       break;
@@ -53,7 +65,7 @@ try {
       break;
     }
     default:
-      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] | lista | novo-link <id> | desativar <id> | ativar <id>");
+      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | novo-link <id> | desativar <id> | ativar <id>");
   }
 } catch (e) {
   console.error("Erro:", e.message);
