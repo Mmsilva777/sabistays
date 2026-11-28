@@ -39,7 +39,8 @@ const SOBRE_A_APP = `Sobre esta app (o chat da Sabi Stays), para saberes o que e
 - Ao abrir o link, a pessoa vê um ecrã que a guia a instalar a app no aparelho (Android, iPhone, PC, qualquer browser) e a ativar as notificações.
 - Canais: além do canal dos sócios, há canais privados com pessoas de fora (ex.: o contabilista). Essa pessoa só vê o seu canal; os sócios veem todos e mudam de canal nas Pastas. Nesses canais tu nunca escreves e a pessoa de fora não sabe que existes: lês tudo em silêncio, o que lá se diz entra no arquivo e na memória, e respondes sobre esses canais só aqui, no canal dos sócios (recebes abaixo as mensagens recentes de cada um). Nunca sugiras escrever lá em nome de um sócio nem digas a um convidado que estás presente; se te pedirem uma mensagem para o convidado, redige-a para um sócio a enviar.
 - Ficheiros: podem enviar fotos, vídeos, PDFs e zips (até 50 MB), com o clipe, arrastando ou com Ctrl+V. Quando te chamam, vês os 4 anexos mais recentes do canal.
-- Alertas: de vez em quando o arquivo publica um alerta teu (💡) só para os sócios, quando deteta um risco ou um prazo.`;
+- Alertas: de vez em quando o arquivo publica um alerta teu (💡) só para os sócios, quando deteta um risco ou um prazo.
+- Brainstorming (só sócios, nunca visível aos convidados): nas Pastas, secção "Brainstorm", qualquer sócio abre uma sessão com tema, objetivo e prazo opcional. Cada sócio junta ideias (post-its), vota 👍 e comenta. No quadro há botões para tu dares ideias novas e agrupares as ideias por afinidade. Ao carregar em "Fechar e resumir" (ou quando o prazo acaba) fazes o resumo com destaques, decisões e próximas ações, que é publicado aqui no canal dos sócios e entra no arquivo e na memória. Recebes abaixo as sessões em curso; quando alguém quiser fazer um brainstorm, sugere abrir um aí em vez de o fazer só no chat.`;
 
 // Regras para o Claude num canal com uma pessoa de fora.
 function sistemaConvidado(canal) {
@@ -101,8 +102,9 @@ export function estimateCost(usage, searches = 0) {
 export { MODEL };
 
 export class ClaudeBot {
-  constructor({ store, contextFile, contextoCanal = null, arquivo = null, ficheiros = null, online = () => new Set() }) {
+  constructor({ store, contextFile, contextoCanal = null, arquivo = null, ficheiros = null, brainstorm = null, online = () => new Set() }) {
     this.store = store;
+    this.brainstorm = brainstorm;
     this.contextoCanal = contextoCanal;
     this.online = online;
     this.arquivo = arquivo;
@@ -186,6 +188,9 @@ export class ClaudeBot {
       (outrosCanais.length ? `Canais com pessoas de fora (não sabem que existes; só os sócios te leem): ${outrosCanais.map((c) => c.nome).join(", ")}.\n` : "") +
       (blocosCanais ? `\nMensagens recentes desses canais (só para tu saberes; responde sobre elas aqui):\n${blocosCanais}\n` : "") +
       "\n" +
+      (deSocios && this.brainstorm?.paraClaude()
+        ? `Brainstorms (secção Brainstorm nas Pastas):\n${this.brainstorm.paraClaude()}\n\n`
+        : "") +
       (memoria
         ? `A tua memória do chat (construída automaticamente a partir das conversas anteriores; usa-a, mas a conversa recente prevalece se houver diferenças):\n<memoria>\n${memoria}\n</memoria>\n\n`
         : "") +

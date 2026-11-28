@@ -65,7 +65,7 @@
     await carregarMembros();
     $("btn-arquivo").hidden = eu.role !== "socio";
     $("pastas").hidden = $("btn-pastas").hidden = eu.role !== "socio";
-    if (eu.role === "socio") await carregarNomesTemas();
+    if (eu.role === "socio") { await carregarNomesTemas(); carregarBrainstorms(); }
     desenharCanais();
     await carregarCanal();
     ligarEventos();
@@ -151,6 +151,7 @@
       const d = document.createElement("div");
       d.className = "sistema";
       d.textContent = m.text;
+      if (m.brainstorm && eu.role === "socio") d.append(botaoBs(m.brainstorm));
       return d;
     }
     const minha = m.authorId === eu.id;
@@ -167,11 +168,13 @@
     }
     if (m.anexo) html += htmlAnexo(m.anexo);
     if (m.text) html += `<div class="corpo">${m.kind === "claude" ? markdown(m.text) : inline(m.text)}</div>`;
+    if (m.brainstorm && eu.role === "socio") html += `<button type="button" class="bs-abrir" data-bs="${escapar(m.brainstorm)}">Abrir o quadro</button>`;
     if (m.temas && m.temas.length && eu.role === "socio") {
       html += `<span class="temas">${m.temas.map((t) => `<span class="tema">${escapar(nomesTemas[t] || t)}</span>`).join("")}</span>`;
     }
     html += `<span class="hora">${fmtHora.format(new Date(m.at))}</span>`;
     d.innerHTML = html;
+    d.querySelector(".bs-abrir")?.addEventListener("click", () => abrirBrainstorm(m.brainstorm));
     return d;
   }
 
@@ -257,6 +260,11 @@
     eventos.addEventListener("claude", (e) => {
       const d = JSON.parse(e.data);
       if ((d.canal || "socios") === canalAtual) $("escrevendo").hidden = !d.escrevendo;
+    });
+    eventos.addEventListener("brainstorm", (e) => recebeuBrainstorm(JSON.parse(e.data)));
+    eventos.addEventListener("brainstorm-erro", (e) => {
+      const d = JSON.parse(e.data);
+      if (d.id === bsAberto) { bsErro = d.erro; desenharBrainstorm(); }
     });
     eventos.addEventListener("canais", (e) => {
       const novos = JSON.parse(e.data).canais;
@@ -389,6 +397,7 @@
     try { localStorage.setItem("sabi-canal", id); } catch {}
     desenharCanais();
     $("arquivo").hidden = true;
+    fecharBrainstormPainel();
     marcarPasta(null);
     fecharPastas();
     limparFicheiro();
@@ -504,7 +513,7 @@
     if (e.target === $("painel")) $("painel").hidden = true;
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { $("painel").hidden = true; $("arquivo").hidden = true; fecharPastas(); marcarPasta(null); }
+    if (e.key === "Escape" && !e.target.closest?.(".brainstorm")) { $("painel").hidden = true; $("arquivo").hidden = true; $("brainstorm").hidden = true; bsAberto = null; desenharListaBs(); fecharPastas(); marcarPasta(null); }
   });
 
   $("convidar").addEventListener("submit", async (e) => {
@@ -775,6 +784,7 @@
 
   async function abrirArquivo() {
     temaAberto = null;
+    if (!$("brainstorm").hidden) fecharBrainstormPainel();
     const r = await carregarNomesTemas();
     if (!r) return;
     const cx = $("arquivo-conteudo");
@@ -810,6 +820,7 @@
 
   async function abrirTema(id) {
     temaAberto = id;
+    if (!$("brainstorm").hidden) fecharBrainstormPainel();
     marcarPasta(id);
     const { tema: t } = await pedir("/api/arquivo/temas/" + id);
     let html = `<p><a class="descarregar" href="/api/arquivo/temas/${t.id}.md">Descarregar este tema (.md)</a></p>`;
@@ -908,6 +919,281 @@
     }, 300);
   });
   $("pastas-pesquisa").addEventListener("keydown", (e) => { if (e.key === "Enter") fecharPastas(); });
+
+  // ---------- brainstorming (só sócios) ----------
+
+  let bsLista = [];
+  let bsAberto = null; // id da sessão aberta no quadro, "lista" ou null
+  let bsSessao = null;
+  let bsOcupado = null;
+  let bsErro = "";
+  let bsClaude = true;
+  const bsComs = new Set(); // ideias com os comentários abertos
+  const fmtPrazo = new Intl.DateTimeFormat("pt-PT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const OCUPADO_TXT = { ideias: "O Claude está a pensar em ideias…", agrupar: "O Claude está a agrupar as ideias…", resumo: "O Claude está a fazer o resumo final…" };
+
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  function botaoBs(id) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bs-abrir";
+    b.textContent = "Abrir";
+    b.onclick = () => abrirBrainstorm(id);
+    return b;
+  }
+
+  function resumoBs(s) {
+    return {
+      id: s.id, tema: s.tema, estado: s.estado, prazo: s.prazo, at: s.at, criadoPorNome: s.criadoPorNome,
+      ideias: s.ideias.length, votos: s.ideias.reduce((n, i) => n + i.votos.length, 0),
+    };
+  }
+
+  async function carregarBrainstorms() {
+    try {
+      const r = await pedir("/api/brainstorm");
+      bsLista = r.sessoes;
+      bsClaude = r.claude !== false;
+      desenharListaBs();
+    } catch {}
+  }
+
+  function desenharListaBs() {
+    const nav = $("bs-lista");
+    if (!nav) return;
+    const mostrar = bsLista.filter((s) => s.estado === "aberta").concat(bsLista.filter((s) => s.estado !== "aberta").slice(0, 3));
+    nav.innerHTML = mostrar.length
+      ? mostrar.map((s) => `<button type="button" class="canal${s.estado !== "aberta" ? " fechada" : ""}${s.id === bsAberto ? " ativo" : ""}" data-bs="${s.id}"><span class="ic">${s.estado === "aberta" ? "💡" : "✓"}</span><span class="nome">${escapar(s.tema)}</span><span class="badge" style="background:var(--suave)">${s.ideias}</span></button>`).join("") +
+        (bsLista.length > mostrar.length ? `<button type="button" class="canal" data-bs="lista"><span class="ic">…</span><span class="nome">Ver todos (${bsLista.length})</span></button>` : "")
+      : `<div class="vazio">Ainda não há brainstorms. Carrega em + para abrir um.</div>`;
+    nav.querySelectorAll("[data-bs]").forEach((b) => (b.onclick = () => (b.dataset.bs === "lista" ? abrirListaBs() : abrirBrainstorm(b.dataset.bs))));
+  }
+
+  function recebeuBrainstorm({ sessao, ocupado }) {
+    const i = bsLista.findIndex((x) => x.id === sessao.id);
+    if (i >= 0) bsLista[i] = resumoBs(sessao);
+    else bsLista.unshift(resumoBs(sessao));
+    bsLista.sort((a, b) => (a.estado === b.estado ? 0 : a.estado === "aberta" ? -1 : 1));
+    desenharListaBs();
+    if (bsAberto === sessao.id) {
+      bsSessao = sessao;
+      bsOcupado = ocupado;
+      if (ocupado) bsErro = "";
+      desenharBrainstorm();
+    } else if (bsAberto === "lista") abrirListaBs();
+  }
+
+  function mostrarPainelBs() {
+    $("brainstorm").hidden = false;
+    $("arquivo").hidden = true;
+    marcarPasta(null);
+    fecharPastas();
+  }
+  function fecharBrainstormPainel() {
+    $("brainstorm").hidden = true;
+    bsAberto = null;
+    desenharListaBs();
+  }
+
+  function prazoDe(valor) {
+    const agora = new Date();
+    if (valor === "1h") return new Date(agora.getTime() + 3600_000);
+    if (valor === "dia") { const d = new Date(agora); d.setHours(23, 59, 0, 0); return d; }
+    if (valor === "3d") return new Date(agora.getTime() + 3 * 86400_000);
+    if (valor === "7d") return new Date(agora.getTime() + 7 * 86400_000);
+    return null;
+  }
+
+  function abrirListaBs(novo = false) {
+    bsAberto = "lista";
+    bsSessao = null;
+    mostrarPainelBs();
+    $("bs-titulo").textContent = "Brainstorm";
+    $("bs-sub").textContent = "Ideias dos sócios, com votos e o Claude a ajudar";
+    $("btn-bs-voltar").hidden = true;
+    const cx = $("bs-conteudo");
+    let html = `<form id="bs-form" class="bs-form">
+      <b>Novo brainstorm</b>
+      <input id="bs-tema" maxlength="120" placeholder="Tema (ex.: Como angariar os primeiros 10 proprietários)" required>
+      <textarea id="bs-objetivo" rows="2" maxlength="800" placeholder="Objetivo ou pergunta (opcional)"></textarea>
+      <select id="bs-prazo" aria-label="Prazo">
+        <option value="">Sem prazo (fecham quando quiserem)</option>
+        <option value="1h">Prazo: 1 hora</option>
+        <option value="dia">Prazo: fim do dia</option>
+        <option value="3d" selected>Prazo: 3 dias</option>
+        <option value="7d">Prazo: 1 semana</option>
+      </select>
+      <p class="ajuda" style="margin:0">Os outros sócios recebem uma notificação. Quando o prazo acaba, o Claude fecha e faz o resumo sozinho.</p>
+      <button type="submit">Abrir brainstorm</button>
+    </form>`;
+    if (bsLista.length) {
+      html += `<div class="bs-cartoes">${bsLista.map((s) => `<button type="button" class="tema-cartao" data-bs="${s.id}"><b>${s.estado === "aberta" ? "💡" : "✓"} ${escapar(s.tema)}</b><small>${s.estado === "aberta" ? (s.prazo ? "até " + fmtPrazo.format(new Date(s.prazo)) : "sem prazo") : "fechado"} · ${plural(s.ideias, "ideia", "ideias")} · ${plural(s.votos, "voto", "votos")}</small><span>Aberto por ${escapar(s.criadoPorNome || "")}, ${fmtData.format(new Date(s.at))}</span></button>`).join("")}</div>`;
+    }
+    cx.innerHTML = html;
+    cx.querySelectorAll("[data-bs]").forEach((b) => (b.onclick = () => abrirBrainstorm(b.dataset.bs)));
+    $("bs-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true;
+      try {
+        const prazo = prazoDe($("bs-prazo").value);
+        const r = await pedir("/api/brainstorm", { method: "POST", body: JSON.stringify({ tema: $("bs-tema").value, objetivo: $("bs-objetivo").value, prazo: prazo && prazo.toISOString() }) });
+        if (!bsLista.some((x) => x.id === r.sessao.id)) bsLista.unshift(resumoBs(r.sessao));
+        abrirBrainstorm(r.sessao.id);
+      } catch (err) { alert(err.message); btn.disabled = false; }
+    };
+    desenharListaBs();
+    if (novo) setTimeout(() => $("bs-tema")?.focus(), 50);
+  }
+
+  async function abrirBrainstorm(id) {
+    bsAberto = id;
+    bsErro = "";
+    bsComs.clear();
+    mostrarPainelBs();
+    desenharListaBs();
+    try {
+      const r = await pedir("/api/brainstorm/" + id);
+      if (bsAberto !== id) return;
+      bsSessao = r.sessao;
+      bsOcupado = r.ocupado;
+      desenharBrainstorm(true);
+    } catch (err) {
+      $("bs-conteudo").innerHTML = `<p class="ajuda">${escapar(err.message)}</p>`;
+    }
+  }
+
+  function htmlPostit(i, s, destaques) {
+    const aberta = s.estado === "aberta";
+    const votei = i.votos.includes(eu.id);
+    const quem = i.votos.map((v) => (v === eu.id ? "tu" : (membros.find((m) => m.id === v)?.name || "?").split(/\s+/)[0])).join(", ");
+    const podeApagar = aberta && (i.autorId === eu.id || i.autorId === "claude");
+    const coms = bsComs.has(i.id);
+    return `<div class="postit${i.autorId === "claude" ? " claude" : ""}${destaques.has(i.id) ? " destaque" : ""}" data-ideia="${i.id}">
+      <div class="txt">${inline(i.texto)}</div>
+      <div class="por">${escapar(i.autorNome)}${quem ? ` · 👍 ${escapar(quem)}` : ""}</div>
+      <div class="barra">
+        <button type="button" class="votar${votei ? " meu" : ""}" ${aberta ? "" : "disabled"} aria-pressed="${votei}" title="${votei ? "Tirar o voto" : "Votar nesta ideia"}">👍 ${i.votos.length}</button>
+        <button type="button" class="ver-coms" aria-expanded="${coms}">💬 ${i.comentarios.length}</button>
+        ${podeApagar ? `<button type="button" class="apagar" title="Apagar ideia" aria-label="Apagar ideia">🗑</button>` : ""}
+      </div>
+      ${coms ? `<div class="coms">${i.comentarios.map((c) => `<div><small>${escapar(c.autorNome)}:</small> ${inline(c.texto)}</div>`).join("")}${aberta ? `<form class="comentar"><input maxlength="1000" placeholder="Comentar…" aria-label="Comentário"><button type="submit">OK</button></form>` : ""}</div>` : ""}
+    </div>`;
+  }
+
+  function desenharBrainstorm(topo = false) {
+    const s = bsSessao;
+    if (!s || bsAberto !== s.id) return;
+    const cx = $("bs-conteudo");
+    // Guardar o que se está a escrever (o quadro é redesenhado em tempo real).
+    const rascunho = $("bs-ideia")?.value || "";
+    const focoIdeia = document.activeElement?.id === "bs-ideia";
+    const comAberto = document.activeElement?.closest?.(".postit")?.dataset.ideia;
+    const comTexto = comAberto ? document.activeElement.value : "";
+    const posicao = cx.scrollTop;
+    const aberta = s.estado === "aberta";
+    $("bs-titulo").textContent = s.tema;
+    $("bs-sub").textContent = aberta ? (s.prazo ? "Fecha " + fmtPrazo.format(new Date(s.prazo)) : "Sem prazo") : "Fechado";
+    $("btn-bs-voltar").hidden = false;
+    const destaques = new Set(s.resumo?.destaques || []);
+    let html = "";
+    if (s.objetivo) html += `<p class="bs-info"><b>Objetivo:</b> ${inline(s.objetivo)}</p>`;
+    html += `<p class="bs-info">Aberto por ${escapar(s.criadoPorNome)} · ${plural(s.ideias.length, "ideia", "ideias")} · ${plural(s.ideias.reduce((n, i) => n + i.votos.length, 0), "voto", "votos")}</p>`;
+    if (!aberta && s.resumo) {
+      const r = s.resumo;
+      let res = r.resumo ? markdown(r.resumo) : "<p>Fechado sem resumo do Claude. As ideias mais votadas estão marcadas.</p>";
+      if (r.decisoes?.length) res += `<p><b>Decisões</b></p><ul>${r.decisoes.map((d) => `<li>${inline(d)}</li>`).join("")}</ul>`;
+      if (r.proximas_acoes?.length) res += `<p><b>Próximas ações</b></p><ul>${r.proximas_acoes.map((a) => `<li>${inline(a.tarefa)} <small>(${escapar(a.quem)}, ${escapar(a.prazo)})</small></li>`).join("")}</ul>`;
+      html += `<div class="bs-resumo">${res}</div>`;
+    }
+    const ocupado = Boolean(bsOcupado);
+    html += `<div class="bs-acoes">`;
+    if (aberta) {
+      html += `<button type="button" class="claude" id="bs-c-ideias" ${ocupado || !bsClaude ? "disabled" : ""}>✨ Ideias do Claude</button>`;
+      html += `<button type="button" class="claude" id="bs-c-agrupar" ${ocupado || !bsClaude || s.ideias.length < 4 ? "disabled" : ""} title="${s.ideias.length < 4 ? "Precisa de pelo menos 4 ideias" : "Agrupar por afinidade"}">🗂 Agrupar</button>`;
+      html += `<button type="button" id="bs-fechar" ${ocupado ? "disabled" : ""}>✅ Fechar e resumir</button>`;
+    } else {
+      html += `<button type="button" class="secundario" id="bs-reabrir" ${ocupado ? "disabled" : ""}>Reabrir</button>`;
+    }
+    html += `</div>`;
+    html += `<div class="bs-estado" role="status">${bsOcupado ? `<span class="pontos"><i></i><i></i><i></i></span> ${OCUPADO_TXT[bsOcupado] || ""}` : bsErro ? escapar(bsErro) : ""}</div>`;
+    if (aberta) {
+      html += `<form id="bs-nova" class="bs-nova"><textarea id="bs-ideia" rows="1" maxlength="600" placeholder="Escreve uma ideia e carrega Enter" aria-label="Nova ideia"></textarea><button type="submit">Juntar</button></form>`;
+    }
+    const ordenar = (a, b) => b.votos.length - a.votos.length || (a.at < b.at ? -1 : 1);
+    const blocos = [];
+    for (const g of s.grupos) {
+      const ideias = s.ideias.filter((i) => i.grupo === g.id).sort(ordenar);
+      if (ideias.length) blocos.push([g.nome, ideias]);
+    }
+    const soltas = s.ideias.filter((i) => !i.grupo || !s.grupos.some((g) => g.id === i.grupo)).sort(ordenar);
+    if (soltas.length) blocos.push([blocos.length ? "Sem grupo" : "", soltas]);
+    if (!s.ideias.length) html += `<p class="ajuda">Ainda não há ideias. Junta a primeira, ou pede ao Claude para começar.</p>`;
+    for (const [nome, ideias] of blocos) {
+      if (nome) html += `<div class="bs-grupo">${escapar(nome)} (${ideias.length})</div>`;
+      html += `<div class="bs-quadro">${ideias.map((i) => htmlPostit(i, s, destaques)).join("")}</div>`;
+    }
+    cx.innerHTML = html;
+    cx.scrollTop = topo ? 0 : posicao;
+
+    const url = (resto = "") => `/api/brainstorm/${s.id}${resto}`;
+    const acao = async (caminho, opcoes) => {
+      try { await pedir(url(caminho), { method: "POST", body: "{}", ...opcoes }); }
+      catch (err) { bsErro = err.message; desenharBrainstorm(); }
+    };
+    $("bs-c-ideias") && ($("bs-c-ideias").onclick = () => acao("/claude", { body: JSON.stringify({ modo: "ideias" }) }));
+    $("bs-c-agrupar") && ($("bs-c-agrupar").onclick = () => acao("/claude", { body: JSON.stringify({ modo: "agrupar" }) }));
+    $("bs-fechar") && ($("bs-fechar").onclick = () => {
+      if (confirm("Fechar este brainstorm? O Claude faz o resumo e publica-o no canal dos sócios.")) acao("/fechar");
+    });
+    $("bs-reabrir") && ($("bs-reabrir").onclick = () => acao("/reabrir"));
+    const nova = $("bs-ideia");
+    if (nova) {
+      nova.value = rascunho;
+      if (focoIdeia) nova.focus();
+      nova.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("bs-nova").requestSubmit(); }
+      });
+      $("bs-nova").onsubmit = async (e) => {
+        e.preventDefault();
+        const t = nova.value.trim();
+        if (!t) return;
+        nova.value = "";
+        try { await pedir(url("/ideias"), { method: "POST", body: JSON.stringify({ texto: t }) }); }
+        catch (err) { nova.value = t; bsErro = err.message; desenharBrainstorm(); }
+        $("bs-ideia")?.focus();
+      };
+    }
+    cx.querySelectorAll(".postit").forEach((el) => {
+      const id = el.dataset.ideia;
+      el.querySelector(".votar").onclick = () => acao(`/ideias/${id}/voto`);
+      el.querySelector(".ver-coms").onclick = () => {
+        bsComs.has(id) ? bsComs.delete(id) : bsComs.add(id);
+        desenharBrainstorm();
+        el.isConnected || cx.querySelector(`[data-ideia="${id}"] .comentar input`)?.focus();
+      };
+      const apagar = el.querySelector(".apagar");
+      if (apagar) apagar.onclick = () => { if (confirm("Apagar esta ideia?")) acao(`/ideias/${id}`, { method: "DELETE", body: undefined }); };
+      const f = el.querySelector(".comentar");
+      if (f) {
+        const inp = f.querySelector("input");
+        if (id === comAberto) { inp.value = comTexto; inp.focus(); }
+        f.onsubmit = async (e) => {
+          e.preventDefault();
+          const t = inp.value.trim();
+          if (!t) return;
+          inp.value = "";
+          try { await pedir(url(`/ideias/${id}/comentarios`), { method: "POST", body: JSON.stringify({ texto: t }) }); }
+          catch (err) { bsErro = err.message; desenharBrainstorm(); }
+        };
+      }
+    });
+  }
+
+  $("btn-bs-novo").addEventListener("click", () => abrirListaBs(true));
+  $("btn-bs-voltar").addEventListener("click", () => abrirListaBs());
+  $("btn-bs-fechar").addEventListener("click", fecharBrainstormPainel);
 
   // ---------- app instalável e notificações ----------
 
