@@ -121,3 +121,12 @@ Abrir o link mostrado (http://localhost:8787/entrar#...).
 - `contexto-exemplo.md`: notas iniciais do Claude; no servidor passam para `data/contexto.md` e editam-se no chat.
 - `public/`: a app (HTML, CSS, JS).
 - `deploy/`: instalação no servidor (script, serviço systemd, Caddy, exemplo de configuração).
+
+## Brainstorm (só sócios)
+
+Nas Pastas, secção **Brainstorm**, qualquer sócio abre uma sessão com tema, objetivo e prazo (1 hora, fim do dia, 3 dias, 1 semana ou sem prazo). Os outros sócios recebem uma notificação.
+
+- Cada sócio junta ideias (post-its), vota 👍 e comenta. Tudo aparece em tempo real.
+- **✨ Ideias do Claude** junta 3 a 5 ideias novas; **🗂 Agrupar** organiza as ideias por afinidade.
+- **✅ Fechar e resumir** (ou o fim do prazo) faz o Claude resumir com destaques, decisões e próximas ações. O resumo é publicado no canal dos sócios e entra no arquivo e na memória.
+- Os convidados nunca veem os brainstorms. Os dados ficam em `brainstorm.json`, na pasta de dados.

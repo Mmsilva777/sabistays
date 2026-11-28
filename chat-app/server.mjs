@@ -10,6 +10,7 @@ import { ClaudeBot, MODEL, estimateCost } from "./lib/claude.mjs";
 import { Arquivo, arquivarLote } from "./lib/arquivo.mjs";
 import { Ficheiros, MAX_MB, TOTAL_MB } from "./lib/ficheiros.mjs";
 import { Push } from "./lib/push.mjs";
+import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,7 @@ if (!fs.existsSync(CONTEXT_FILE)) {
 const arquivo = new Arquivo(DATA_DIR);
 const ficheiros = new Ficheiros(DATA_DIR);
 const push = new Push(DATA_DIR);
+const brainstorm = new Brainstorm(DATA_DIR);
 const CANAIS_DIR = path.join(DATA_DIR, "canais");
 fs.mkdirSync(CANAIS_DIR, { recursive: true, mode: 0o700 });
 // Contexto de um canal com convidado: o Claude lê só isto nesse canal (nunca o contexto nem a memória dos sócios).
@@ -62,6 +64,7 @@ const claude = new ClaudeBot({
   },
   arquivo,
   ficheiros,
+  brainstorm,
   online: () => new Set([...clients].map((c) => c.member.id)),
 });
 // Arquivo automático: corre quando há ARQUIVO_LOTE mensagens novas ou ao fim de ARQUIVO_PAUSA_MIN minutos sem conversa.
@@ -357,6 +360,181 @@ setTimeout(() => {
   if (arquivo.pendentes(store.messages).length) correrArquivo("arranque");
 }, 15_000).unref();
 
+// ---------- brainstorming (só sócios) ----------
+
+const soSocios = (m) => m.role === "socio";
+const brainstormOcupado = new Map(); // sessão -> "ideias" | "agrupar" | "resumo"
+
+function publicarBrainstorm(s) {
+  broadcast("brainstorm", { sessao: s, ocupado: brainstormOcupado.get(s.id) || null }, soSocios);
+}
+
+function contextoSocios() {
+  try { return fs.readFileSync(CONTEXT_FILE, "utf8").trim(); } catch { return ""; }
+}
+
+const nomeMembro = (id) => (id === "claude" ? "Claude" : store.getMember(id)?.name || "?");
+
+async function pedirClaudeBrainstorm(s, modo) {
+  const { resultado, usage } = await claudeBrainstorm({
+    client: arquivoClient,
+    model: MODEL,
+    modo,
+    sessao: s,
+    contexto: contextoSocios(),
+    memoria: arquivo.memoriaParaClaude({ incluirItens: 30 }),
+    nomeDe: nomeMembro,
+  });
+  store.addUsage(estimateCost(usage));
+  return resultado;
+}
+
+function claudeDisponivel() {
+  return Boolean(arquivoClient) && store.monthUsage() < MONTHLY_LIMIT_USD;
+}
+
+/** Corre uma tarefa do Claude num brainstorm, uma de cada vez por sessão. */
+function tarefaBrainstorm(s, modo, fn) {
+  if (brainstormOcupado.has(s.id)) throw Object.assign(new Error("o Claude já está a trabalhar neste brainstorm"), { status: 409 });
+  brainstormOcupado.set(s.id, modo);
+  publicarBrainstorm(s);
+  return (async () => {
+    try {
+      await fn();
+    } catch (err) {
+      console.error(`Erro no brainstorm (${modo}):`, err?.status, err?.message);
+      broadcast("brainstorm-erro", { id: s.id, erro: "O Claude não conseguiu responder agora. Tenta outra vez daqui a pouco." }, soSocios);
+    } finally {
+      brainstormOcupado.delete(s.id);
+      const atual = brainstorm.get(s.id);
+      if (atual) publicarBrainstorm(atual);
+    }
+  })();
+}
+
+async function fecharBrainstorm(s, quem) {
+  let resumo;
+  if (claudeDisponivel() && s.ideias.length) {
+    resumo = await pedirClaudeBrainstorm(s, "resumo");
+  } else {
+    resumo = resumoSimples(s);
+  }
+  if (brainstorm.get(s.id)?.estado !== "aberta") return;
+  const fechada = brainstorm.fechar(s.id, { ...resumo, fechadoPor: quem });
+  // A mensagem do resumo fica no canal dos sócios: entra no arquivo por temas e na memória do Claude.
+  const msg = store.addMessage({
+    authorId: resumo.semClaude ? null : "claude",
+    authorName: resumo.semClaude ? "Sistema" : "Claude",
+    kind: resumo.semClaude ? "sistema" : "claude",
+    text: resumo.semClaude ? `Brainstorm «${fechada.tema}» fechado por ${quem} (${fechada.ideias.length} ideias).` : mensagemResumo(fechada),
+    brainstorm: fechada.id,
+  });
+  broadcastMessage(msg);
+  agendarArquivo();
+}
+
+// Fechar sozinhos os brainstorms cujo prazo acabou.
+setInterval(() => {
+  for (const s of brainstorm.expiradas()) {
+    if (brainstormOcupado.has(s.id)) continue;
+    tarefaBrainstorm(s, "resumo", () => fecharBrainstorm(s, "prazo"));
+  }
+}, 60_000).unref();
+
+async function apiBrainstorm(req, res, url, me) {
+  const p = url.pathname;
+  const method = req.method;
+  if (p === "/api/brainstorm" && method === "GET") {
+    return send(res, 200, { sessoes: brainstorm.lista(), claude: Boolean(arquivoClient) });
+  }
+  if (p === "/api/brainstorm" && method === "POST") {
+    if (rateLimited(`bs-novo:${me.id}`, 10, 60 * 60_000)) return send(res, 429, { erro: "demasiados brainstorms numa hora" });
+    const { tema, objetivo, prazo } = await readJson(req);
+    let s;
+    try {
+      s = brainstorm.criar({ tema, objetivo, prazo, autor: me });
+    } catch (e) {
+      return send(res, 400, { erro: e.message });
+    }
+    publicarBrainstorm(s);
+    const prazoTxt = s.prazo ? ` até ${new Date(s.prazo).toLocaleString("pt-PT", { timeZone: "Atlantic/Cape_Verde", dateStyle: "short", timeStyle: "short" })}` : "";
+    const sys = store.addMessage({ authorId: null, authorName: "Sistema", kind: "sistema", text: `${me.name} abriu um brainstorm: «${s.tema}»${prazoTxt}. Está nas Pastas, em Brainstorm.`, brainstorm: s.id });
+    broadcastMessage(sys);
+    // As mensagens do sistema não notificam; este aviso sim (só para os outros sócios).
+    if (push.subs.length) {
+      const aVer = new Set([...clients].filter((c) => c.visivel).map((c) => c.member.id));
+      push.enviar((id) => {
+        const m = store.getMember(id);
+        if (!m || m.role !== "socio" || !m.active || id === me.id || aVer.has(id)) return null;
+        return { titulo: `${me.name} abriu um brainstorm`, corpo: s.tema + (s.objetivo ? ` · ${s.objetivo}` : ""), id: sys.id };
+      }).catch(() => {});
+    }
+    return send(res, 201, { sessao: s });
+  }
+
+  const bm = p.match(/^\/api\/brainstorm\/([a-f0-9]{16})(?:\/(ideias|claude|fechar|reabrir)(?:\/([a-f0-9]{16})(?:\/(voto|comentarios))?)?)?$/);
+  if (!bm) return send(res, 404, { erro: "não encontrado" });
+  const s = brainstorm.get(bm[1]);
+  if (!s) return send(res, 404, { erro: "brainstorm não encontrado" });
+  const [, , acao, ideiaId, sub] = bm;
+
+  if (!acao && method === "GET") return send(res, 200, { sessao: s, ocupado: brainstormOcupado.get(s.id) || null });
+  if (method !== "GET" && rateLimited(`bs:${me.id}`, 120, 60_000)) return send(res, 429, { erro: "devagar, um momento" });
+
+  try {
+    if (acao === "ideias" && !ideiaId && method === "POST") {
+      const { texto } = await readJson(req);
+      publicarBrainstorm(brainstorm.addIdeia(s.id, { texto, autor: me }));
+      return send(res, 201, { ok: true });
+    }
+    if (acao === "ideias" && ideiaId && !sub && method === "DELETE") {
+      publicarBrainstorm(brainstorm.apagarIdeia(s.id, ideiaId, me));
+      return send(res, 200, { ok: true });
+    }
+    if (acao === "ideias" && sub === "voto" && method === "POST") {
+      publicarBrainstorm(brainstorm.votar(s.id, ideiaId, me.id));
+      return send(res, 200, { ok: true });
+    }
+    if (acao === "ideias" && sub === "comentarios" && method === "POST") {
+      const { texto } = await readJson(req);
+      publicarBrainstorm(brainstorm.comentar(s.id, ideiaId, { texto, autor: me }));
+      return send(res, 201, { ok: true });
+    }
+    if (acao === "claude" && method === "POST") {
+      const { modo } = await readJson(req);
+      if (!["ideias", "agrupar"].includes(modo)) return send(res, 400, { erro: "pedido inválido" });
+      if (s.estado !== "aberta") return send(res, 409, { erro: "este brainstorm já está fechado" });
+      if (!arquivoClient) return send(res, 400, { erro: "o Claude ainda não está ligado (falta a chave da API)" });
+      if (!claudeDisponivel()) return send(res, 400, { erro: `o Claude atingiu o limite de gasto deste mês (${MONTHLY_LIMIT_USD} USD)` });
+      if (modo === "agrupar" && s.ideias.length < 4) return send(res, 400, { erro: "precisas de pelo menos 4 ideias para agrupar" });
+      if (rateLimited(`bs-claude:${me.id}`, 20, 60 * 60_000)) return send(res, 429, { erro: "pediste muitas vezes ao Claude na última hora" });
+      tarefaBrainstorm(s, modo, async () => {
+        const r = await pedirClaudeBrainstorm(s, modo);
+        if (brainstorm.get(s.id)?.estado !== "aberta") return;
+        if (modo === "ideias") {
+          for (const texto of (r.ideias || []).slice(0, 6)) brainstorm.addIdeia(s.id, { texto, autor: { id: "claude", name: "Claude" } });
+        } else {
+          brainstorm.aplicarGrupos(s.id, r.grupos);
+        }
+      });
+      return send(res, 202, { ok: true });
+    }
+    if (acao === "fechar" && method === "POST") {
+      if (s.estado !== "aberta") return send(res, 409, { erro: "este brainstorm já está fechado" });
+      tarefaBrainstorm(s, "resumo", () => fecharBrainstorm(s, me.name));
+      return send(res, 202, { ok: true });
+    }
+    if (acao === "reabrir" && method === "POST") {
+      if (brainstormOcupado.has(s.id)) return send(res, 409, { erro: "espera que o Claude acabe" });
+      publicarBrainstorm(brainstorm.reabrir(s.id));
+      return send(res, 200, { ok: true });
+    }
+  } catch (e) {
+    return send(res, e.status || 400, { erro: e.message });
+  }
+  return send(res, 404, { erro: "não encontrado" });
+}
+
 // ---------- ficheiros: servir com suporte a Range (para vídeos) ----------
 
 function podeVerFicheiro(me, f) {
@@ -429,7 +607,7 @@ async function api(req, res, url) {
       const ultima = store.messages.findLast((m) => (m.canal || "socios") === c.id);
       return { id: c.id, nome: c.nome, ultima: ultima?.at || null };
     }) : [store.getCanal(Store.canalDe(me)) || { id: "socios", nome: "Sócios" }].map((c) => ({ id: c.id, nome: c.nome }));
-    return send(res, 200, { membro: publicMember(me), claude: claude.enabled, maxMb: MAX_MB, canais });
+    return send(res, 200, { membro: publicMember(me), claude: me.role === "socio" && claude.enabled, maxMb: MAX_MB, canais });
   }
 
   if (p === "/api/mensagens" && method === "GET") {
@@ -620,6 +798,9 @@ async function api(req, res, url) {
     broadcastMessage(sys);
     return send(res, 200, { ok: true });
   }
+
+  // ----- brainstorming (só sócios) -----
+  if (p === "/api/brainstorm" || p.startsWith("/api/brainstorm/")) return apiBrainstorm(req, res, url, me);
 
   // ----- arquivo por temas (só sócios) -----
   if (p === "/api/arquivo" && method === "GET") {

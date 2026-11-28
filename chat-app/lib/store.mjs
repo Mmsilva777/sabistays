@@ -195,7 +195,7 @@ export class Store {
 
   // ---------- mensagens ----------
 
-  addMessage({ authorId, authorName, kind = "humano", text, replyTo = null, anexo = null, soSocios = false, canal = "socios" }) {
+  addMessage({ authorId, authorName, kind = "humano", text, replyTo = null, anexo = null, soSocios = false, canal = "socios", brainstorm = null }) {
     const msg = {
       id: newId(),
       at: new Date().toISOString(),
@@ -207,6 +207,7 @@ export class Store {
     };
     if (soSocios) msg.soSocios = true; // alertas do conselheiro: convidados não veem
     if (canal && canal !== "socios") msg.canal = canal; // sem campo = canal dos sócios
+    if (brainstorm) msg.brainstorm = brainstorm; // ligação a uma sessão de brainstorming (só sócios)
     if (anexo) msg.anexo = anexo; // { id, nome, tipo, categoria, tamanho, previas }
     this.messages.push(msg);
     fs.appendFileSync(this.messagesFile, JSON.stringify(msg) + "\n", { mode: 0o600 });
