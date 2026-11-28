@@ -503,6 +503,12 @@ async function api(req, res, url) {
     if (!push.subscrever(me.id, sub)) return send(res, 400, { erro: "subscrição inválida" });
     return send(res, 200, { ok: true });
   }
+  if (p === "/api/push/teste" && method === "POST") {
+    if (rateLimited(`pushteste:${me.id}`, 5, 10 * 60_000)) return send(res, 429, { erro: "espera um pouco antes de testar outra vez" });
+    if (!push.contar(me.id)) return send(res, 400, { erro: "ainda não ativaste as notificações em nenhum aparelho" });
+    const r = await push.testar(me.id, me.name.split(/\s+/)[0]);
+    return send(res, 200, r);
+  }
   if (p === "/api/push" && method === "DELETE") {
     const { endpoint } = await readJson(req);
     push.cancelar(me.id, endpoint ? String(endpoint) : null);

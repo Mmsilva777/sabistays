@@ -78,13 +78,17 @@ export class Push {
   // destinos: (memberId) => conteúdo da notificação ou null para não enviar
   async enviar(destinos) {
     const mortos = new Set();
+    const r = { enviadas: 0, falhadas: 0, erros: [] };
     await Promise.all(
       this.subs.map(async (s) => {
         const conteudo = destinos(s.memberId);
         if (!conteudo) return;
         try {
           await webpush.sendNotification(s.sub, JSON.stringify(conteudo), { TTL: 60 * 60 * 12, urgency: conteudo.urgente ? "high" : "normal" });
+          r.enviadas++;
         } catch (err) {
+          r.falhadas++;
+          r.erros.push(err.statusCode || err.message);
           if (err.statusCode === 404 || err.statusCode === 410) mortos.add(s.sub.endpoint);
           else console.error("push falhou:", err.statusCode || err.message);
         }
@@ -94,5 +98,17 @@ export class Push {
       this.subs = this.subs.filter((s) => !mortos.has(s.sub.endpoint));
       this.guardar();
     }
+    return r;
+  }
+
+  /** Notificação de teste para todos os aparelhos de um membro. */
+  testar(memberId, nome) {
+    return this.enviar((id) =>
+      id === memberId ? { titulo: "Sabi Stays · teste", corpo: `Olá ${nome}! As notificações estão a funcionar neste aparelho. 🎉`, teste: true, urgente: true } : null,
+    );
+  }
+
+  contar(memberId) {
+    return this.subs.filter((s) => s.memberId === memberId).length;
   }
 }
