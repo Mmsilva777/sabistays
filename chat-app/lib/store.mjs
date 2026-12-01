@@ -12,6 +12,18 @@ export function newToken() {
   return crypto.randomBytes(24).toString("base64url");
 }
 
+// Palavras-passe: scrypt com sal aleatório (só o resultado fica guardado).
+const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+function derivar(senha, sal) {
+  return crypto.scryptSync(String(senha).normalize("NFKC"), Buffer.from(sal, "hex"), 32, SCRYPT).toString("hex");
+}
+const SAL_FALSO = crypto.randomBytes(16).toString("hex");
+const MAX_SESSOES = 15;
+
+export function normalizarUtilizador(u) {
+  return String(u || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
 export function newId() {
   return crypto.randomBytes(8).toString("hex");
 }
@@ -103,12 +115,16 @@ export class Store {
     return { member, token };
   }
 
-  /** Gera um novo link para um membro existente (o antigo deixa de funcionar). */
+  /** Gera um novo link para um membro existente (o antigo deixa de funcionar).
+   *  Por segurança também termina as sessões abertas com palavra-passe e apaga a palavra-passe
+   *  (se o link antigo foi parar a mãos erradas, quem o tinha podia ter definido uma). */
   resetToken(id) {
     const m = this.members.find((x) => x.id === id);
     if (!m) throw new Error("membro não encontrado");
     const token = newToken();
     m.tokenHash = hashToken(token);
+    m.sessoes = [];
+    delete m.senha;
     m.active = true;
     this.saveMembers();
     return { member: m, token };
@@ -125,14 +141,76 @@ export class Store {
   findByToken(token) {
     if (!token) return null;
     const h = hashToken(token);
-    const m = this.members.find((x) => {
-      const a = Buffer.from(x.tokenHash, "hex");
-      const b = Buffer.from(h, "hex");
+    const b = Buffer.from(h, "hex");
+    const igual = (x) => {
+      const a = Buffer.from(x || "", "hex");
       return a.length === b.length && crypto.timingSafeEqual(a, b);
-    });
+    };
+    // O cookie tem o token do link pessoal ou o de uma sessão aberta com utilizador e palavra-passe.
+    const m = this.members.find((x) => igual(x.tokenHash) || (x.sessoes || []).some((s) => igual(s.h)));
     if (!m || !m.active) return null;
     if (m.expiresAt && new Date(m.expiresAt) < new Date()) return null;
     return m;
+  }
+
+  // ---------- utilizador e palavra-passe ----------
+
+  /** Define (ou muda) o utilizador e a palavra-passe de um membro. */
+  definirSenha(id, { utilizador, senha }) {
+    const m = this.getMember(id);
+    if (!m) throw new Error("membro não encontrado");
+    const u = normalizarUtilizador(utilizador);
+    if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u)) throw new Error("o utilizador deve ter 3 a 30 letras ou números, sem espaços (pode ter . _ -)");
+    if (this.members.some((x) => x.id !== id && x.utilizador === u)) throw new Error("esse utilizador já existe; escolhe outro");
+    const pw = String(senha || "");
+    if (pw.length < 8) throw new Error("a palavra-passe deve ter pelo menos 8 caracteres");
+    if (pw.length > 200) throw new Error("palavra-passe demasiado longa");
+    if (pw.toLowerCase() === u || /^(12345678|password|palavrapasse|sabistays)/i.test(pw)) throw new Error("essa palavra-passe é demasiado fácil");
+    const sal = crypto.randomBytes(16).toString("hex");
+    m.utilizador = u;
+    m.senha = { sal, hash: derivar(pw, sal), em: new Date().toISOString() };
+    this.saveMembers();
+    return m;
+  }
+
+  confirmaSenha(m, senha) {
+    if (!m?.senha) return false;
+    const a = Buffer.from(derivar(senha, m.senha.sal), "hex");
+    const b = Buffer.from(m.senha.hash, "hex");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  /** Devolve o membro se o utilizador e a palavra-passe estiverem certos (e o acesso ativo). */
+  loginSenha(utilizador, senha) {
+    const u = normalizarUtilizador(utilizador);
+    const m = u ? this.members.find((x) => x.utilizador === u && x.senha) : null;
+    if (!m) {
+      derivar(String(senha || ""), SAL_FALSO); // mesmo tempo de resposta, exista ou não
+      return null;
+    }
+    if (!this.confirmaSenha(m, String(senha || ""))) return null;
+    if (!m.active || (m.expiresAt && new Date(m.expiresAt) < new Date())) return null;
+    return m;
+  }
+
+  /** Abre uma sessão (para o cookie) e devolve o token. Guardamos só o hash. */
+  novaSessao(id, { aparelho = "" } = {}) {
+    const m = this.getMember(id);
+    if (!m) throw new Error("membro não encontrado");
+    const token = newToken();
+    m.sessoes = [...(m.sessoes || []), { h: hashToken(token), at: new Date().toISOString(), aparelho: String(aparelho).slice(0, 80) }].slice(-MAX_SESSOES);
+    this.saveMembers();
+    return token;
+  }
+
+  terminarSessao(token) {
+    if (!token) return;
+    const h = hashToken(token);
+    for (const m of this.members) {
+      const antes = (m.sessoes || []).length;
+      m.sessoes = (m.sessoes || []).filter((s) => s.h !== h);
+      if (m.sessoes.length !== antes) { this.saveMembers(); return; }
+    }
   }
 
   getMember(id) {

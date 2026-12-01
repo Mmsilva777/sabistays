@@ -494,6 +494,8 @@
 
   $("btn-membros").addEventListener("click", async () => {
     estadoApp();
+    desenharSenha();
+    $("senha-estado").textContent = "";
     await carregarMembros();
     desenharMembros();
     $("so-socios").hidden = eu.role !== "socio";
@@ -559,12 +561,39 @@
     setTimeout(() => ($("btn-copiar").textContent = "Copiar link"), 2000);
   });
 
+  function desenharSenha() {
+    if (!eu) return;
+    $("senha-utilizador").value = eu.utilizador || eu.name.split(/\s+/)[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    $("senha-atual").hidden = !eu.temSenha;
+    $("senha-ajuda").innerHTML = eu.temSenha
+      ? `Já podes entrar em qualquer aparelho em <b>${escapar(location.host)}</b> com o utilizador <b>${escapar(eu.utilizador)}</b> e a tua palavra-passe. Para a mudar, preenche abaixo.`
+      : `Define um utilizador e uma palavra-passe para entrares em <b>${escapar(location.host)}</b> em qualquer aparelho, sem precisares do link.`;
+    $("senha").querySelector("button").textContent = eu.temSenha ? "Mudar palavra-passe" : "Guardar";
+  }
+
+  $("senha").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button");
+    btn.disabled = true;
+    try {
+      const r = await pedir("/api/senha", { method: "POST", body: JSON.stringify({ utilizador: $("senha-utilizador").value, senha: $("senha-nova").value, senhaAtual: $("senha-atual").value }) });
+      eu.utilizador = r.utilizador;
+      eu.temSenha = true;
+      $("senha-nova").value = $("senha-atual").value = "";
+      desenharSenha();
+      $("senha-estado").textContent = "✓ Guardado. Já podes entrar noutros aparelhos com o utilizador " + r.utilizador + ".";
+    } catch (err) {
+      $("senha-estado").textContent = err.message;
+    }
+    btn.disabled = false;
+  });
+
   $("btn-sair").addEventListener("click", async () => {
-    if (!confirm("Sair deste dispositivo? Para voltar a entrar vais precisar do teu link pessoal.")) return;
+    if (!confirm(eu?.temSenha ? "Sair deste dispositivo? Para voltar a entrar usas o teu utilizador e palavra-passe, ou o teu link pessoal." : "Sair deste dispositivo? Para voltar a entrar vais precisar do teu link pessoal (ou define antes uma palavra-passe, aqui em cima).")) return;
     await desligarNotificacoes().catch(() => {});
     await pedir("/api/sair", { method: "POST", body: "{}" });
     if (eventos) eventos.close();
-    mostrarPorta("Saíste. Para voltar a entrar, abre o teu link pessoal.");
+    mostrarPorta("Saíste. Para voltar a entrar, usa o teu utilizador e palavra-passe ou o teu link pessoal.");
   });
 
 
@@ -1678,6 +1707,22 @@
   $("btn-aviso-fechar").addEventListener("click", () => {
     $("aviso-app").hidden = true;
     try { localStorage.setItem("sabi-aviso-app", "1"); } catch {}
+  });
+
+  // Entrar com utilizador e palavra-passe.
+  $("login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button");
+    btn.disabled = true;
+    $("login-erro").textContent = "";
+    try {
+      await pedir("/api/entrar-senha", { method: "POST", body: JSON.stringify({ utilizador: $("login-utilizador").value, senha: $("login-senha").value }) });
+      $("login-senha").value = "";
+      await entrar();
+    } catch (err) {
+      $("login-erro").textContent = err.status === 401 ? "Utilizador ou palavra-passe errados." : err.message;
+    }
+    btn.disabled = false;
   });
 
   // Entrar colando o link (a app instalada no iPhone não partilha a sessão do Safari).

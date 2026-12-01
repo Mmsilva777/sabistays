@@ -140,3 +140,12 @@ Nas Pastas, em **Contas → Despesas**, cada sócio aponta o que pagou: valor (E
 - **Exportar para Excel** descarrega um CSV com todos os movimentos.
 - No chat: "@claude aponta 35 € de gasolina, paguei eu" e o Claude regista a despesa.
 - Os convidados não veem nada disto. Os dados ficam em `despesas.json`, na pasta de dados; os recibos ficam com os outros ficheiros.
+
+## Entrar com utilizador e palavra-passe
+
+Além do link pessoal, cada pessoa pode definir um utilizador e uma palavra-passe no chat (botão de membros → **Entrar noutros aparelhos**). Depois entra em qualquer aparelho no endereço do chat, sem o link.
+
+- As palavras-passe ficam guardadas com scrypt e sal; o servidor não as conhece.
+- Máximo de 8 tentativas por utilizador e 20 por IP a cada 15 minutos.
+- No servidor: `sabi-chat nova-senha <nome|id> [utilizador]` cria uma palavra-passe aleatória (útil para quem perdeu o link).
+- Um **Novo link** termina também as sessões abertas com palavra-passe e apaga a palavra-passe dessa pessoa, por segurança.

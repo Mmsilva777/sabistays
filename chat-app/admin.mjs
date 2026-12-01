@@ -6,11 +6,14 @@
 //   node admin.mjs canais                  mostra os canais
 //   node admin.mjs lista                   mostra todos os membros
 //   node admin.mjs novo-link <id>          gera um link novo (o antigo deixa de funcionar)
+//   node admin.mjs nova-senha <nome|id> [utilizador]
+//                                          cria uma palavra-passe aleatória para entrar sem o link
 //   node admin.mjs desativar <id>          retira o acesso
 //   node admin.mjs ativar <id>             devolve o acesso
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store } from "./lib/store.mjs";
+import crypto from "node:crypto";
+import { Store, normalizarUtilizador } from "./lib/store.mjs";
 import { Push } from "./lib/push.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +70,19 @@ try {
       console.log(`Novo link para ${member.name} (o antigo deixou de funcionar; ao abri-lo, o chat guia a instalação da app):\n${link(token)}`);
       break;
     }
+    case "nova-senha": {
+      const alvo = store.members.find((m) => m.id === a || m.name.toLowerCase() === String(a || "").toLowerCase());
+      if (!alvo) throw new Error("membro não encontrado (usa o nome ou o id de 'lista')");
+      const utilizador = b || alvo.utilizador || normalizarUtilizador(alvo.name.split(/\s+/)[0]).replace(/[^a-z0-9._-]/g, "");
+      // Fácil de ditar: 3 grupos de 4 letras/números, sem caracteres que se confundem.
+      const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+      const senha = Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => abc[crypto.randomInt(abc.length)]).join("")).join("-");
+      store.definirSenha(alvo.id, { utilizador, senha });
+      alvo.sessoes = [];
+      store.saveMembers();
+      console.log(`${alvo.name} já pode entrar em ${base}/ com:\n  utilizador: ${utilizador}\n  palavra-passe: ${senha}\nEnvia só a essa pessoa. Ela pode mudar a palavra-passe no chat (botão de membros). O link pessoal continua a funcionar.`);
+      break;
+    }
     case "desativar":
     case "ativar": {
       const m = store.setActive(a, cmd === "ativar");
@@ -75,7 +91,7 @@ try {
       break;
     }
     default:
-      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | testar-notificacao <nome> | novo-link <id> | desativar <id> | ativar <id>");
+      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | testar-notificacao <nome> | novo-link <id> | nova-senha <nome|id> [utilizador] | desativar <id> | ativar <id>");
   }
 } catch (e) {
   console.error("Erro:", e.message);
