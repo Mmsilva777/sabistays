@@ -130,3 +130,13 @@ Nas Pastas, secção **Brainstorm**, qualquer sócio abre uma sessão com tema, 
 - **✨ Ideias do Claude** junta 3 a 5 ideias novas; **🗂 Agrupar** organiza as ideias por afinidade.
 - **✅ Fechar e resumir** (ou o fim do prazo) faz o Claude resumir com destaques, decisões e próximas ações. O resumo é publicado no canal dos sócios e entra no arquivo e na memória.
 - Os convidados nunca veem os brainstorms. Os dados ficam em `brainstorm.json`, na pasta de dados.
+
+## Despesas da empresa (só sócios)
+
+Nas Pastas, em **Contas → Despesas**, cada sócio aponta o que pagou: valor (EUR ou CVE, com o câmbio fixo de 110,265), data, descrição, categoria, quem pagou (um sócio ou a conta da empresa) e, se quiser, a foto ou o PDF do recibo.
+
+- Totais por mês, por categoria e por sócio. Os valores em CVE são convertidos para euros.
+- Saldos: todos os sócios suportam partes iguais do que foi pago pelos sócios. A app sugere os acertos ("Lisa paga X € ao Marco") e o botão **Já foi pago** regista-os.
+- **Exportar para Excel** descarrega um CSV com todos os movimentos.
+- No chat: "@claude aponta 35 € de gasolina, paguei eu" e o Claude regista a despesa.
+- Os convidados não veem nada disto. Os dados ficam em `despesas.json`, na pasta de dados; os recibos ficam com os outros ficheiros.

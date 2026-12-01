@@ -1,6 +1,7 @@
 // Ligação ao Claude (API da Anthropic). Só é chamado quando alguém escreve @claude.
 import fs from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
+import { CATEGORIAS } from "./despesas.mjs";
 
 const MODEL = process.env.CLAUDE_MODELO || "claude-opus-5-5";
 const EFFORT = process.env.CLAUDE_ESFORCO || "medium"; // low | medium | high
@@ -40,7 +41,8 @@ const SOBRE_A_APP = `Sobre esta app (o chat da Sabi Stays), para saberes o que e
 - Canais: além do canal dos sócios, há canais privados com pessoas de fora (ex.: o contabilista). Essa pessoa só vê o seu canal; os sócios veem todos e mudam de canal nas Pastas. Nesses canais tu nunca escreves e a pessoa de fora não sabe que existes: lês tudo em silêncio, o que lá se diz entra no arquivo e na memória, e respondes sobre esses canais só aqui, no canal dos sócios (recebes abaixo as mensagens recentes de cada um). Nunca sugiras escrever lá em nome de um sócio nem digas a um convidado que estás presente; se te pedirem uma mensagem para o convidado, redige-a para um sócio a enviar.
 - Ficheiros: podem enviar fotos, vídeos, PDFs e zips (até 50 MB), com o clipe, arrastando ou com Ctrl+V. Quando te chamam, vês os 4 anexos mais recentes do canal.
 - Alertas: de vez em quando o arquivo publica um alerta teu (💡) só para os sócios, quando deteta um risco ou um prazo.
-- Brainstorming (só sócios, nunca visível aos convidados): nas Pastas, secção "Brainstorm", qualquer sócio abre uma sessão com tema, objetivo e prazo opcional. Cada sócio junta ideias (post-its), vota 👍 e comenta. No quadro há botões para tu dares ideias novas e agrupares as ideias por afinidade. Ao carregar em "Fechar e resumir" (ou quando o prazo acaba) fazes o resumo com destaques, decisões e próximas ações, que é publicado aqui no canal dos sócios e entra no arquivo e na memória. Recebes abaixo as sessões em curso; quando alguém quiser fazer um brainstorm, sugere abrir um aí em vez de o fazer só no chat.`;
+- Brainstorming (só sócios, nunca visível aos convidados): nas Pastas, secção "Brainstorm", qualquer sócio abre uma sessão com tema, objetivo e prazo opcional. Cada sócio junta ideias (post-its), vota 👍 e comenta. No quadro há botões para tu dares ideias novas e agrupares as ideias por afinidade. Ao carregar em "Fechar e resumir" (ou quando o prazo acaba) fazes o resumo com destaques, decisões e próximas ações, que é publicado aqui no canal dos sócios e entra no arquivo e na memória. Recebes abaixo as sessões em curso; quando alguém quiser fazer um brainstorm, sugere abrir um aí em vez de o fazer só no chat.
+- Despesas (só sócios): nas Pastas, "Despesas", cada sócio aponta o que pagou (valor em EUR ou CVE, data, descrição, categoria, quem pagou ou "conta da empresa", recibo em foto ou PDF). A app mostra os totais por mês, por categoria e por sócio, o saldo de cada um (todos suportam partes iguais) e os acertos sugeridos entre sócios, que se registam com um botão. Exporta para Excel (CSV). Também podes registar despesas tu mesmo com a ferramenta registar_despesa quando um sócio te pede no chat (ex.: "@claude aponta 35 € de gasolina, paguei eu"): usa os dados que ele deu, pergunta só se faltar o valor ou a descrição, assume a data de hoje e que pagou quem pediu se não disserem o contrário, e confirma numa linha o que ficou registado. Nunca registes uma despesa que ninguém pediu para registar. Recebes abaixo o resumo das despesas para responderes a perguntas sobre gastos.`;
 
 // Regras para o Claude num canal com uma pessoa de fora.
 function sistemaConvidado(canal) {
@@ -101,10 +103,34 @@ export function estimateCost(usage, searches = 0) {
 
 export { MODEL };
 
+function ferramentaDespesa(socios) {
+  return {
+    name: "registar_despesa",
+    description: "Regista uma despesa da Sabi Stays na secção Despesas da app, quando um sócio pede explicitamente para a apontar.",
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["valor", "moeda", "descricao", "categoria"],
+      properties: {
+        valor: { type: "number", description: "Valor positivo, na moeda indicada." },
+        moeda: { type: "string", enum: ["EUR", "CVE"] },
+        descricao: { type: "string", description: "Descrição curta (ex.: Registo da firma no notário)." },
+        categoria: { type: "string", enum: CATEGORIAS },
+        data: { type: "string", description: "Data da despesa, AAAA-MM-DD. Se não for dita, omite (fica a de hoje)." },
+        pago_por: { type: "string", description: `Quem pagou: ${socios.map((s) => s.name).join(", ")}, ou "empresa" se foi a conta da empresa. Omite se foi quem pediu.` },
+        notas: { type: "string" },
+      },
+    },
+  };
+}
+
 export class ClaudeBot {
-  constructor({ store, contextFile, contextoCanal = null, arquivo = null, ficheiros = null, brainstorm = null, online = () => new Set() }) {
+  constructor({ store, contextFile, contextoCanal = null, arquivo = null, ficheiros = null, brainstorm = null, despesas = null, sociosAtivos = () => [], registarDespesa = null, online = () => new Set() }) {
     this.store = store;
     this.brainstorm = brainstorm;
+    this.despesas = despesas;
+    this.sociosAtivos = sociosAtivos;
+    this.registarDespesa = registarDespesa;
     this.contextoCanal = contextoCanal;
     this.online = online;
     this.arquivo = arquivo;
@@ -143,6 +169,30 @@ export class ClaudeBot {
         return `- ${m.name} (${papel}): ${estado.join("; ")}`;
       })
       .join("\n");
+  }
+
+  #executarDespesa(bloco, asker) {
+    if (bloco.name !== "registar_despesa") return { content: "Ferramenta desconhecida.", is_error: true };
+    try {
+      const i = bloco.input || {};
+      const socios = this.sociosAtivos();
+      let pagoPor = asker.id;
+      const quem = String(i.pago_por || "").trim().toLowerCase();
+      if (quem === "empresa" || quem.includes("conta da empresa")) pagoPor = "empresa";
+      else if (quem && !["eu", "mim"].includes(quem)) {
+        const s = socios.find((x) => x.name.toLowerCase() === quem || x.name.split(/\s+/)[0].toLowerCase() === quem.split(/\s+/)[0]);
+        if (!s) return { content: `Não encontrei o sócio "${i.pago_por}". Sócios: ${socios.map((x) => x.name).join(", ")}.`, is_error: true };
+        pagoPor = s.id;
+      }
+      const d = this.registarDespesa(
+        { valor: i.valor, moeda: i.moeda, descricao: i.descricao, categoria: i.categoria, data: i.data || new Date().toISOString().slice(0, 10), pagoPor, notas: i.notas || "" },
+        asker,
+      );
+      const nome = pagoPor === "empresa" ? "conta da empresa" : socios.find((x) => x.id === pagoPor)?.name;
+      return { content: `Registada: ${d.data}, ${d.descricao} (${d.categoria}), ${d.valor} ${d.moeda}, pago por ${nome}.` };
+    } catch (e) {
+      return { content: `Não foi possível registar: ${e.message}.`, is_error: true };
+    }
   }
 
   /** Gera a resposta do Claude à mensagem `trigger`. Devolve { text, costUsd }. */
@@ -188,6 +238,9 @@ export class ClaudeBot {
       (outrosCanais.length ? `Canais com pessoas de fora (não sabem que existes; só os sócios te leem): ${outrosCanais.map((c) => c.nome).join(", ")}.\n` : "") +
       (blocosCanais ? `\nMensagens recentes desses canais (só para tu saberes; responde sobre elas aqui):\n${blocosCanais}\n` : "") +
       "\n" +
+      (deSocios && this.despesas?.lista.length
+        ? `Despesas da empresa (valores em euros; 1 € = 110,265 CVE):\n${this.despesas.paraClaude(this.sociosAtivos(), (id) => this.store.getMember(id)?.name || "?")}\n\n`
+        : "") +
       (deSocios && this.brainstorm?.paraClaude()
         ? `Brainstorms (secção Brainstorm nas Pastas):\n${this.brainstorm.paraClaude()}\n\n`
         : "") +
@@ -213,12 +266,15 @@ export class ClaudeBot {
     }
     content.push({ type: "text", text: userContent });
     const messages = [{ role: "user", content }];
-    const tools = WEB_SEARCH ? [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }] : undefined;
+    const tools = [];
+    if (WEB_SEARCH) tools.push({ type: "web_search_20260209", name: "web_search", max_uses: 3 });
+    const podeRegistar = deSocios && asker.role === "socio" && this.despesas && this.registarDespesa;
+    if (podeRegistar) tools.push(ferramentaDespesa(this.sociosAtivos()));
 
     let response;
     let searches = 0;
     let cost = 0;
-    for (let turn = 0; turn < 4; turn++) {
+    for (let turn = 0; turn < 6; turn++) {
       const stream = this.client.beta.messages.stream({
         model: MODEL,
         max_tokens: 8000,
@@ -227,12 +283,21 @@ export class ClaudeBot {
         output_config: { effort: EFFORT },
         system,
         messages,
-        ...(tools ? { tools } : {}),
+        ...(tools.length ? { tools } : {}),
       });
       response = await stream.finalMessage();
       const s = response.usage?.server_tool_use?.web_search_requests || 0;
       searches += s;
       cost += estimateCost(response.usage, s);
+      if (response.stop_reason === "tool_use" && podeRegistar) {
+        // Executar os pedidos de registo de despesas e devolver o resultado ao Claude.
+        messages.push({ role: "assistant", content: response.content });
+        const resultados = response.content
+          .filter((b) => b.type === "tool_use")
+          .map((b) => ({ type: "tool_result", tool_use_id: b.id, ...this.#executarDespesa(b, asker) }));
+        messages.push({ role: "user", content: resultados });
+        continue;
+      }
       if (response.stop_reason !== "pause_turn") break;
       // O servidor fez uma pausa a meio da pesquisa: reenviar para continuar.
       messages.push({ role: "assistant", content: response.content });

@@ -65,7 +65,7 @@
     await carregarMembros();
     $("btn-arquivo").hidden = eu.role !== "socio";
     $("pastas").hidden = $("btn-pastas").hidden = eu.role !== "socio";
-    if (eu.role === "socio") { await carregarNomesTemas(); carregarBrainstorms(); }
+    if (eu.role === "socio") { await carregarNomesTemas(); carregarBrainstorms(); carregarDespesas(); }
     desenharCanais();
     await carregarCanal();
     ligarEventos();
@@ -262,6 +262,7 @@
       if ((d.canal || "socios") === canalAtual) $("escrevendo").hidden = !d.escrevendo;
     });
     eventos.addEventListener("brainstorm", (e) => recebeuBrainstorm(JSON.parse(e.data)));
+    eventos.addEventListener("despesas", () => carregarDespesas());
     eventos.addEventListener("brainstorm-erro", (e) => {
       const d = JSON.parse(e.data);
       if (d.id === bsAberto) { bsErro = d.erro; desenharBrainstorm(); }
@@ -398,6 +399,7 @@
     desenharCanais();
     $("arquivo").hidden = true;
     fecharBrainstormPainel();
+    $("despesas").hidden = true;
     marcarPasta(null);
     fecharPastas();
     limparFicheiro();
@@ -513,7 +515,7 @@
     if (e.target === $("painel")) $("painel").hidden = true;
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.target.closest?.(".brainstorm")) { $("painel").hidden = true; $("arquivo").hidden = true; $("brainstorm").hidden = true; bsAberto = null; desenharListaBs(); fecharPastas(); marcarPasta(null); }
+    if (e.key === "Escape" && !e.target.closest?.(".brainstorm")) { $("painel").hidden = true; $("arquivo").hidden = true; $("brainstorm").hidden = true; $("despesas").hidden = true; bsAberto = null; desenharListaBs(); fecharPastas(); marcarPasta(null); }
   });
 
   $("convidar").addEventListener("submit", async (e) => {
@@ -785,6 +787,8 @@
   async function abrirArquivo() {
     temaAberto = null;
     if (!$("brainstorm").hidden) fecharBrainstormPainel();
+    $("despesas").hidden = true;
+    $("despesas").hidden = true;
     const r = await carregarNomesTemas();
     if (!r) return;
     const cx = $("arquivo-conteudo");
@@ -889,6 +893,7 @@
   function marcarPasta(id) {
     $("pastas-lista").querySelectorAll(".pasta").forEach((b) => b.classList.toggle("ativa", b.dataset.tema === id));
     $("pasta-memoria").classList.toggle("ativa", id === "memoria");
+    $("pasta-despesas").classList.toggle("ativa", id === "despesas");
   }
   function abrirPastas() { $("pastas").classList.add("aberta"); $("pastas-fundo").hidden = false; }
   function fecharPastas() { $("pastas").classList.remove("aberta"); $("pastas-fundo").hidden = true; }
@@ -919,6 +924,150 @@
     }, 300);
   });
   $("pastas-pesquisa").addEventListener("keydown", (e) => { if (e.key === "Enter") fecharPastas(); });
+
+  // ---------- despesas da empresa (só sócios) ----------
+
+  let desp = null; // resposta de /api/despesas
+  let despMes = "";
+  let despForm = null; // null | { despesa? } quando o formulário está aberto
+  const eur = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+  const cve = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0 });
+  const fmtValor = (v, m) => (m === "CVE" ? `${cve.format(v)} CVE` : eur.format(v));
+  const fmtMes = (m) => new Intl.DateTimeFormat("pt-PT", { month: "long", year: "numeric" }).format(new Date(m + "-15T12:00:00Z"));
+  const hojeIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+  async function carregarDespesas() {
+    try {
+      desp = await pedir("/api/despesas" + (despMes ? "?mes=" + despMes : ""));
+      const mesAtual = hojeIso().slice(0, 7);
+      const total = desp.resumo.porMes[mesAtual] || 0;
+      $("pasta-despesas-n").textContent = desp.despesas.length ? `Este mês: ${eur.format(total)}` : "Apontar o que cada um paga";
+      if (!$("despesas").hidden) desenharDespesas();
+    } catch {}
+  }
+
+  function abrirDespesas() {
+    $("despesas").hidden = false;
+    $("arquivo").hidden = true;
+    if (!$("brainstorm").hidden) fecharBrainstormPainel();
+    marcarPasta("despesas");
+    fecharPastas();
+    desenharDespesas();
+    carregarDespesas();
+  }
+
+  function nomeSocio(id) {
+    if (id === desp?.empresa) return "Conta da empresa";
+    return desp?.socios.find((s) => s.id === id)?.nome || membros.find((m) => m.id === id)?.name || "?";
+  }
+
+  function desenharDespesas() {
+    const cx = $("desp-conteudo");
+    if (!desp) { cx.innerHTML = `<p class="ajuda">A carregar…</p>`; return; }
+    const r = desp.resumo;
+    const meses = Object.keys(r.porMes).sort().reverse();
+    let html = `<div class="desp-barra">
+      <button type="button" id="desp-nova">+ Nova despesa</button>
+      <a class="secundario" href="/api/despesas.csv" download>Exportar para Excel</a>
+      <select id="desp-mes" aria-label="Período"><option value="">Desde o início</option>${meses.map((m) => `<option value="${m}"${m === despMes ? " selected" : ""}>${escapar(fmtMes(m))}</option>`).join("")}</select>
+    </div>`;
+    if (despForm) html += htmlFormDespesa(despForm.despesa);
+    html += `<div class="desp-cartoes"><div class="desp-cartao"><small>Total ${despMes ? escapar(fmtMes(despMes)) : "desde o início"}</small><strong>${eur.format(r.total)}</strong><small>${cve.format(r.totalCve)} CVE · ${r.n} despesas</small></div>`;
+    for (const s of r.saldos) {
+      const pagouPeriodo = r.porPagador[s.id] || 0;
+      html += `<div class="desp-cartao"><small>${escapar(s.nome)} pagou${despMes ? " neste mês" : ""}</small><strong>${eur.format(pagouPeriodo)}</strong><small class="${s.saldo > 0.5 ? "mais" : s.saldo < -0.5 ? "menos" : ""}">${s.saldo > 0.5 ? `os outros devem-lhe ${eur.format(s.saldo)}` : s.saldo < -0.5 ? `deve ${eur.format(-s.saldo)} aos outros` : "contas acertadas"}</small></div>`;
+    }
+    if (r.porPagador[desp.empresa]) html += `<div class="desp-cartao"><small>Conta da empresa</small><strong>${eur.format(r.porPagador[desp.empresa])}</strong><small>não entra nos acertos</small></div>`;
+    html += `</div>`;
+    if (r.acertos.length) {
+      html += `<div class="desp-acertos"><b>Para ficarem todos com a mesma parte</b> <small>(cada sócio suporta ${eur.format(r.saldos[0]?.parte || 0)}, desde o início)</small>${r.acertos.map((a, n) => `<div><span>${escapar(a.deNome)} paga <b>${eur.format(a.valor)}</b> a ${escapar(a.paraNome)}</span><button type="button" data-acerto="${n}">Já foi pago</button></div>`).join("")}</div>`;
+    }
+    const cats = Object.entries(r.porCategoria).sort((a, b) => b[1] - a[1]);
+    if (cats.length) {
+      const max = cats[0][1] || 1;
+      html += `<h3>Por categoria</h3><ul class="desp-cats">${cats.map(([c, v]) => `<li><span>${escapar(c)}</span><span class="barra"><i style="width:${Math.max(2, (v / max) * 100)}%"></i></span><b>${eur.format(v)}</b></li>`).join("")}</ul>`;
+    }
+    const lista = desp.despesas.filter((d) => !despMes || d.data.startsWith(despMes)).sort((a, b) => (a.data === b.data ? (a.at < b.at ? 1 : -1) : a.data < b.data ? 1 : -1));
+    html += `<h3>Movimentos (${lista.length})</h3>`;
+    if (!lista.length) html += `<p class="ajuda">Ainda não há despesas${despMes ? " neste mês" : ""}. Carrega em “+ Nova despesa”, ou escreve no chat “@claude aponta 35 € de gasolina, paguei eu”.</p>`;
+    html += `<ul class="desp-lista">${lista.map((d) => {
+      const data = new Date(d.data + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
+      const emEur = d.moeda === "CVE" ? `<small>≈ ${eur.format(d.valor / desp.cambio)}</small>` : "";
+      const recibo = d.recibo ? `<a href="/api/ficheiros/${d.recibo}" target="_blank" rel="noopener" title="Ver recibo" aria-label="Ver recibo">📎</a>` : "";
+      if (d.tipo === "acerto") {
+        return `<li class="acerto"><div class="info"><b>↔ ${escapar(nomeSocio(d.pagoPor))} pagou a ${escapar(nomeSocio(d.para))}</b><small>${data} · acerto entre sócios · registado por ${escapar(d.registadoPorNome)}</small></div><div class="valor">${fmtValor(d.valor, d.moeda)}${emEur}</div><div class="acoes">${recibo}<button type="button" data-apagar="${d.id}" title="Apagar" aria-label="Apagar">🗑</button></div></li>`;
+      }
+      return `<li><div class="info"><b>${escapar(d.descricao)}</b><small>${data} · ${escapar(d.categoria)} · ${d.pagoPor === desp.empresa ? "pago pela conta da empresa" : "pago por " + escapar(nomeSocio(d.pagoPor))}${d.registadoPor !== d.pagoPor ? ` · registado por ${escapar(d.registadoPorNome)}` : ""}${d.notas ? " · " + escapar(d.notas) : ""}</small></div><div class="valor">${fmtValor(d.valor, d.moeda)}${emEur}</div><div class="acoes">${recibo}<button type="button" data-editar="${d.id}" title="Editar" aria-label="Editar">✎</button><button type="button" data-apagar="${d.id}" title="Apagar" aria-label="Apagar">🗑</button></div></li>`;
+    }).join("")}</ul>`;
+    cx.innerHTML = html;
+
+    $("desp-nova").onclick = () => { despForm = {}; desenharDespesas(); $("desp-valor")?.focus(); };
+    $("desp-mes").onchange = (e) => { despMes = e.target.value; carregarDespesas(); };
+    cx.querySelectorAll("[data-editar]").forEach((b) => (b.onclick = () => { despForm = { despesa: desp.despesas.find((d) => d.id === b.dataset.editar) }; desenharDespesas(); cx.scrollTop = 0; }));
+    cx.querySelectorAll("[data-apagar]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Apagar este movimento?")) return;
+      try { await pedir("/api/despesas/" + b.dataset.apagar, { method: "DELETE" }); } catch (err) { alert(err.message); }
+    }));
+    cx.querySelectorAll("[data-acerto]").forEach((b) => (b.onclick = async () => {
+      const a = r.acertos[Number(b.dataset.acerto)];
+      if (!confirm(`Registar que ${a.deNome} pagou ${eur.format(a.valor)} a ${a.paraNome}?`)) return;
+      try { await pedir("/api/despesas", { method: "POST", body: JSON.stringify({ tipo: "acerto", valor: a.valor, moeda: "EUR", data: hojeIso(), pagoPor: a.de, para: a.para }) }); }
+      catch (err) { alert(err.message); }
+    }));
+    const f = $("desp-form");
+    if (f) ligarFormDespesa(f, despForm.despesa);
+  }
+
+  function htmlFormDespesa(d = null) {
+    const v = d || { valor: "", moeda: "EUR", data: hojeIso(), descricao: "", categoria: "", pagoPor: eu.id, notas: "" };
+    const opcoesPagador = desp.socios.map((s) => `<option value="${s.id}"${s.id === v.pagoPor ? " selected" : ""}>${escapar(s.id === eu.id ? s.nome + " (eu)" : s.nome)}</option>`).join("") + `<option value="${desp.empresa}"${v.pagoPor === desp.empresa ? " selected" : ""}>Conta da empresa</option>`;
+    return `<form id="desp-form" class="desp-form">
+      <b>${d ? "Editar despesa" : "Nova despesa"}</b>
+      <label>Valor<input id="desp-valor" inputmode="decimal" required placeholder="0,00" value="${d ? String(v.valor).replace(".", ",") : ""}"></label>
+      <label>Moeda<select id="desp-moeda">${desp.moedas.map((m) => `<option${m === v.moeda ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label>Data<input id="desp-data" type="date" required value="${v.data}" max="${hojeIso()}"></label>
+      <label>Pago por<select id="desp-pagador">${opcoesPagador}</select></label>
+      <label class="largo">Descrição<input id="desp-desc" maxlength="200" required placeholder="Ex.: Registo da firma no notário" value="${escapar(v.descricao || "")}"></label>
+      <label>Categoria<select id="desp-cat">${desp.categorias.map((c) => `<option${c === v.categoria ? " selected" : ""}>${escapar(c)}</option>`).join("")}</select></label>
+      <label>Notas (opcional)<input id="desp-notas" maxlength="500" value="${escapar(v.notas || "")}"></label>
+      <label class="largo">Recibo ou fatura (foto ou PDF, opcional)${d?.recibo ? " · já tem um; escolhe outro para substituir" : ""}<input id="desp-recibo" type="file" accept="image/*,application/pdf"></label>
+      <div class="botoes"><button type="submit">${d ? "Guardar" : "Apontar despesa"}</button><button type="button" class="secundario" id="desp-cancelar">Cancelar</button><span id="desp-estado" class="ajuda"></span></div>
+    </form>`;
+  }
+
+  function ligarFormDespesa(f, d) {
+    $("desp-cancelar").onclick = () => { despForm = null; desenharDespesas(); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try {
+        let recibo;
+        const ficheiro = $("desp-recibo").files[0];
+        if (ficheiro) {
+          if (ficheiro.size > maxMb * 1048576) throw new Error(`o recibo tem mais de ${maxMb} MB`);
+          $("desp-estado").textContent = "A enviar o recibo…";
+          const r = await enviarComProgresso("/api/ficheiros", ficheiro, { "Content-Type": ficheiro.type || "application/octet-stream", "X-Nome": encodeURIComponent(ficheiro.name) }, () => {});
+          recibo = r.ficheiro.id;
+        }
+        const dados = {
+          valor: $("desp-valor").value, moeda: $("desp-moeda").value, data: $("desp-data").value,
+          pagoPor: $("desp-pagador").value, descricao: $("desp-desc").value, categoria: $("desp-cat").value, notas: $("desp-notas").value,
+          ...(recibo ? { recibo } : {}),
+        };
+        if (d) await pedir("/api/despesas/" + d.id, { method: "PUT", body: JSON.stringify(dados) });
+        else await pedir("/api/despesas", { method: "POST", body: JSON.stringify(dados) });
+        despForm = null;
+        await carregarDespesas();
+      } catch (err) {
+        $("desp-estado").textContent = err.message;
+        btn.disabled = false;
+      }
+    };
+  }
+
+  $("pasta-despesas").addEventListener("click", abrirDespesas);
+  $("btn-desp-fechar").addEventListener("click", () => { $("despesas").hidden = true; despForm = null; $("pasta-despesas").classList.remove("ativa"); });
 
   // ---------- brainstorming (só sócios) ----------
 
@@ -986,6 +1135,7 @@
 
   function mostrarPainelBs() {
     $("brainstorm").hidden = false;
+    $("despesas").hidden = true;
     $("arquivo").hidden = true;
     marcarPasta(null);
     fecharPastas();
