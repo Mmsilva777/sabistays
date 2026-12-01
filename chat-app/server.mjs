@@ -4,7 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store } from "./lib/store.mjs";
+import { Store, hashToken } from "./lib/store.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { ClaudeBot, MODEL, estimateCost } from "./lib/claude.mjs";
 import { Arquivo, arquivarLote } from "./lib/arquivo.mjs";
@@ -678,7 +678,24 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true, membro: publicMember(m) }, { "Set-Cookie": cookie });
   }
 
+  if (p === "/api/entrar-senha" && method === "POST") {
+    const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
+    const { utilizador, senha } = await readJson(req);
+    const u = String(utilizador || "").trim().toLowerCase().slice(0, 40);
+    if (rateLimited(`login:${ip}`, 20, 15 * 60_000) || rateLimited(`login-u:${u}`, 8, 15 * 60_000)) {
+      return send(res, 429, { erro: "demasiadas tentativas; espera 15 minutos" });
+    }
+    const m = store.loginSenha(u, String(senha || "").slice(0, 200));
+    if (!m) return send(res, 401, { erro: "utilizador ou palavra-passe errados" });
+    const token = store.novaSessao(m.id, { aparelho: String(req.headers["user-agent"] || "") });
+    store.marcarPresenca(m.id, { entrada: true });
+    const maxAge = m.expiresAt ? Math.max(60, Math.floor((new Date(m.expiresAt) - Date.now()) / 1000)) : 60 * 60 * 24 * 365;
+    const cookie = `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+    return send(res, 200, { ok: true, membro: publicMember(m) }, { "Set-Cookie": cookie });
+  }
+
   if (p === "/api/sair" && method === "POST") {
+    store.terminarSessao(parseCookies(req)[COOKIE]);
     return send(res, 200, { ok: true }, { "Set-Cookie": `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` });
   }
 
@@ -690,7 +707,29 @@ async function api(req, res, url) {
       const ultima = store.messages.findLast((m) => (m.canal || "socios") === c.id);
       return { id: c.id, nome: c.nome, ultima: ultima?.at || null };
     }) : [store.getCanal(Store.canalDe(me)) || { id: "socios", nome: "Sócios" }].map((c) => ({ id: c.id, nome: c.nome }));
-    return send(res, 200, { membro: publicMember(me), claude: me.role === "socio" && claude.enabled, maxMb: MAX_MB, canais });
+    return send(res, 200, { membro: { ...publicMember(me), utilizador: me.utilizador || null, temSenha: Boolean(me.senha) }, claude: me.role === "socio" && claude.enabled, maxMb: MAX_MB, canais });
+  }
+
+  // Utilizador e palavra-passe (para entrar noutros aparelhos sem o link).
+  if (p === "/api/senha" && method === "POST") {
+    if (rateLimited(`senha:${me.id}`, 10, 60 * 60_000)) return send(res, 429, { erro: "demasiadas tentativas; tenta mais tarde" });
+    const { utilizador, senha, senhaAtual } = await readJson(req);
+    const tokenAtual = parseCookies(req)[COOKIE];
+    const peloLink = hashToken(String(tokenAtual || "")) === me.tokenHash;
+    // Quem entrou com palavra-passe tem de confirmar a atual; quem entrou pelo link pessoal não precisa.
+    if (me.senha && !peloLink && !store.confirmaSenha(me, String(senhaAtual || ""))) {
+      return send(res, 403, { erro: "a palavra-passe atual não está certa" });
+    }
+    try {
+      store.definirSenha(me.id, { utilizador, senha });
+    } catch (e) {
+      return send(res, 400, { erro: e.message });
+    }
+    // Ao mudar a palavra-passe, terminar as outras sessões abertas com a antiga.
+    const atual = (me.sessoes || []).find((x) => x.h === hashToken(String(tokenAtual || "")));
+    me.sessoes = atual ? [atual] : [];
+    store.saveMembers();
+    return send(res, 200, { ok: true, utilizador: me.utilizador });
   }
 
   if (p === "/api/mensagens" && method === "GET") {

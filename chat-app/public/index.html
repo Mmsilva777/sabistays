@@ -18,9 +18,15 @@
     <div class="porta-cartao">
       <img src="/img/logo-simbolo_cor.svg" alt="" width="72" height="72">
       <h1>Chat Sabi Stays</h1>
-      <p id="porta-texto">Este chat é privado. Para entrar, abre o link pessoal que recebeste de um dos sócios.</p>
+      <p id="porta-texto">Este chat é privado. Entra com o teu utilizador e palavra-passe, ou abre o link pessoal que recebeste de um dos sócios.</p>
+      <form id="login" class="login" autocomplete="on">
+        <input id="login-utilizador" name="username" type="text" placeholder="Utilizador" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40" aria-label="Utilizador">
+        <input id="login-senha" name="password" type="password" placeholder="Palavra-passe" autocomplete="current-password" required maxlength="200" aria-label="Palavra-passe">
+        <button type="submit">Entrar</button>
+        <p id="login-erro" class="ajuda" role="alert"></p>
+      </form>
       <form id="colar-link" class="colar-link">
-        <label for="colar-link-texto">Instalaste a app? Cola aqui o teu link pessoal:</label>
+        <label for="colar-link-texto">Ou cola aqui o teu link pessoal:</label>
         <input id="colar-link-texto" type="url" placeholder="https://chat.sabistays-sal.com/entrar#…" autocomplete="off" required>
         <button type="submit">Entrar</button>
       </form>
@@ -194,6 +200,16 @@
         </form>
         <p id="uso" class="ajuda"></p>
       </div>
+
+      <h3>Entrar noutros aparelhos</h3>
+      <p id="senha-ajuda" class="ajuda"></p>
+      <form id="senha" class="login senha-form" autocomplete="on">
+        <input id="senha-utilizador" name="username" type="text" placeholder="Utilizador (ex.: marco)" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30" aria-label="Utilizador">
+        <input id="senha-atual" type="password" placeholder="Palavra-passe atual" autocomplete="current-password" maxlength="200" aria-label="Palavra-passe atual" hidden>
+        <input id="senha-nova" name="new-password" type="password" placeholder="Nova palavra-passe (mín. 8 caracteres)" autocomplete="new-password" required minlength="8" maxlength="200" aria-label="Nova palavra-passe">
+        <button type="submit">Guardar</button>
+        <p id="senha-estado" class="ajuda" role="status"></p>
+      </form>
 
       <h3 id="app-titulo">App e notificações</h3>
       <div class="app-caixa">
