@@ -57,6 +57,8 @@
       <nav id="canais-lista" class="canais-lista"></nav>
       <div class="canais-titulo bs-titulo">Brainstorm <button id="btn-bs-novo" type="button" class="bs-mais" title="Novo brainstorm" aria-label="Novo brainstorm">+</button></div>
       <nav id="bs-lista" class="canais-lista bs-lista"></nav>
+      <div class="canais-titulo">Contas</div>
+      <button id="pasta-despesas" class="pasta" type="button"><span class="ic">💶</span><span class="pasta-txt"><b>Despesas</b><small id="pasta-despesas-n">Apontar o que cada um paga</small></span></button>
       <div class="canais-titulo">Arquivo</div>
       <input id="pastas-pesquisa" type="search" placeholder="Pesquisar no arquivo" aria-label="Pesquisar no arquivo">
       <button id="pasta-memoria" class="pasta" type="button"><span class="ic">🧠</span><span class="pasta-txt"><b>Memória do Claude</b><small id="pasta-memoria-n"></small></span></button>
@@ -130,6 +132,15 @@
     <div id="arquivo-conteudo" class="arquivo-conteudo"></div>
   </section>
 
+  <!-- Despesas da empresa (só sócios) -->
+  <section id="despesas" class="arquivo despesas" hidden aria-label="Despesas">
+    <header class="topo">
+      <div class="topo-titulo"><strong>Despesas da empresa</strong><span>O que cada sócio pagou, totais e acertos</span></div>
+      <button id="btn-desp-fechar" class="icone" type="button" aria-label="Fechar despesas">✕</button>
+    </header>
+    <div id="desp-conteudo" class="arquivo-conteudo"></div>
+  </section>
+
   <!-- Brainstorming (só sócios) -->
   <section id="brainstorm" class="arquivo brainstorm" hidden aria-label="Brainstorm">
     <header class="topo">
@@ -199,6 +210,7 @@
         <p class="ajuda">Escreve <b>@claude</b> numa mensagem no canal dos sócios e ele responde, tendo em conta a conversa recente, a memória e os canais com pessoas de fora. Sem @claude, ele não intervém.</p>
         <p class="ajuda">Nos canais com pessoas de fora o Claude nunca escreve nem aparece: lê em silêncio, arquiva tudo para vocês e responde sobre esses canais aqui no canal dos sócios.</p>
         <p class="ajuda">Podes enviar fotos, vídeos, PDFs e zips com o clipe, arrastando-os para a janela ou colando com Ctrl+V (até 50 MB cada). O Claude vê os últimos anexos quando é chamado. Nas <b>Pastas</b> (à esquerda) o Claude organiza tudo por temas.</p>
+        <p class="ajuda"><b>Despesas</b> (nas Pastas, só sócios): aponta o que pagaste para a empresa, com recibo se quiseres. Vês os totais por mês, por categoria e por sócio, e quanto cada um deve aos outros. Também podes escrever "@claude aponta 35 € de gasolina, paguei eu".</p>
         <p class="ajuda"><b>Brainstorm</b> (nas Pastas, só sócios): abre uma sessão com tema e prazo, juntem ideias, votem 👍 e comentem. O Claude pode dar ideias e agrupá-las; ao fechar, ele resume com decisões e próximas ações, que vão para o chat e para o arquivo.</p>
       </div>
       <div id="ajuda-convidado" hidden>

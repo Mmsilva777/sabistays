@@ -133,6 +133,15 @@ export class Ficheiros {
     }
   }
 
+  /** Recibo de uma despesa (só os sócios o veem). */
+  ligarDespesa(id, despesaId) {
+    const f = this.get(id);
+    if (f) {
+      f.despesaId = despesaId;
+      this.save();
+    }
+  }
+
   publico(f) {
     return f && { id: f.id, nome: f.nome, tipo: f.tipo, categoria: f.categoria, tamanho: f.tamanho, previas: f.previas.length };
   }

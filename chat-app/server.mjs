@@ -10,6 +10,7 @@ import { ClaudeBot, MODEL, estimateCost } from "./lib/claude.mjs";
 import { Arquivo, arquivarLote } from "./lib/arquivo.mjs";
 import { Ficheiros, MAX_MB, TOTAL_MB } from "./lib/ficheiros.mjs";
 import { Push } from "./lib/push.mjs";
+import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA } from "./lib/despesas.mjs";
 import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
 
@@ -31,6 +32,8 @@ const arquivo = new Arquivo(DATA_DIR);
 const ficheiros = new Ficheiros(DATA_DIR);
 const push = new Push(DATA_DIR);
 const brainstorm = new Brainstorm(DATA_DIR);
+const despesas = new Despesas(DATA_DIR);
+const sociosAtivos = () => store.members.filter((m) => m.role === "socio" && m.active);
 const CANAIS_DIR = path.join(DATA_DIR, "canais");
 fs.mkdirSync(CANAIS_DIR, { recursive: true, mode: 0o700 });
 // Contexto de um canal com convidado: o Claude lê só isto nesse canal (nunca o contexto nem a memória dos sócios).
@@ -65,6 +68,9 @@ const claude = new ClaudeBot({
   arquivo,
   ficheiros,
   brainstorm,
+  despesas,
+  sociosAtivos,
+  registarDespesa: (dados, autor) => registarDespesa(dados, autor),
   online: () => new Set([...clients].map((c) => c.member.id)),
 });
 // Arquivo automático: corre quando há ARQUIVO_LOTE mensagens novas ou ao fim de ARQUIVO_PAUSA_MIN minutos sem conversa.
@@ -535,10 +541,87 @@ async function apiBrainstorm(req, res, url, me) {
   return send(res, 404, { erro: "não encontrado" });
 }
 
+// ---------- despesas da empresa (só sócios) ----------
+
+function publicarDespesas() {
+  broadcast("despesas", { quando: Date.now() }, (m) => m.role === "socio");
+}
+
+function reciboValido(me, id) {
+  if (!id) return null;
+  const f = ficheiros.get(String(id));
+  if (!f || f.autorId !== me.id || f.mensagemId || f.despesaId) throw Object.assign(new Error("recibo inválido"), { status: 400 });
+  return f.id;
+}
+
+/** Regista uma despesa (usado pela app e pelo Claude quando um sócio lhe pede no chat). */
+function registarDespesa(dados, autor, reciboId = null) {
+  const d = despesas.criar(dados, { autor, socios: sociosAtivos(), recibo: reciboId });
+  if (reciboId) ficheiros.ligarDespesa(reciboId, d.id);
+  publicarDespesas();
+  return d;
+}
+
+async function apiDespesas(req, res, url, me) {
+  const p = url.pathname;
+  const method = req.method;
+  if (p === "/api/despesas" && method === "GET") {
+    const mes = /^\d{4}-\d{2}$/.test(url.searchParams.get("mes") || "") ? url.searchParams.get("mes") : null;
+    const socios = sociosAtivos();
+    return send(res, 200, {
+      despesas: despesas.lista,
+      resumo: despesas.resumo(socios, { mes }),
+      socios: socios.map((s) => ({ id: s.id, nome: s.name })),
+      categorias: CATEGORIAS,
+      moedas: MOEDAS,
+      cambio: CVE_POR_EUR,
+      empresa: EMPRESA,
+    });
+  }
+  if (p === "/api/despesas.csv" && method === "GET") {
+    const nome = (id) => store.getMember(id)?.name || "?";
+    return send(res, 200, despesas.csv(nome), {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="sabi-despesas-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Cache-Control": "no-store",
+    });
+  }
+  if (method !== "GET" && rateLimited(`desp:${me.id}`, 60, 10 * 60_000)) return send(res, 429, { erro: "demasiados pedidos; espera um pouco" });
+  try {
+    if (p === "/api/despesas" && method === "POST") {
+      const dados = await readJson(req);
+      const d = registarDespesa(dados, me, reciboValido(me, dados.recibo));
+      return send(res, 201, { despesa: d });
+    }
+    const dm = p.match(/^\/api\/despesas\/([a-f0-9]{16})$/);
+    if (dm && method === "PUT") {
+      const dados = await readJson(req);
+      const atual = despesas.get(dm[1]);
+      if (!atual) return send(res, 404, { erro: "despesa não encontrada" });
+      let recibo;
+      if (dados.recibo === null) recibo = null;
+      else if (dados.recibo && dados.recibo !== atual.recibo) recibo = reciboValido(me, dados.recibo);
+      const d = despesas.editar(dm[1], dados, { socios: sociosAtivos(), recibo });
+      if (recibo) ficheiros.ligarDespesa(recibo, d.id);
+      publicarDespesas();
+      return send(res, 200, { despesa: d });
+    }
+    if (dm && method === "DELETE") {
+      despesas.apagar(dm[1]);
+      publicarDespesas();
+      return send(res, 200, { ok: true });
+    }
+  } catch (e) {
+    return send(res, e.status || 400, { erro: e.message });
+  }
+  return send(res, 404, { erro: "não encontrado" });
+}
+
 // ---------- ficheiros: servir com suporte a Range (para vídeos) ----------
 
 function podeVerFicheiro(me, f) {
   if (!f) return false;
+  if (f.despesaId) return me.role === "socio"; // recibos das despesas
   if (!f.mensagemId) return f.autorId === me.id; // ainda não publicado: só quem enviou
   const msg = store.messages.find((m) => m.id === f.mensagemId);
   if (!msg) return false;
@@ -798,6 +881,9 @@ async function api(req, res, url) {
     broadcastMessage(sys);
     return send(res, 200, { ok: true });
   }
+
+  // ----- despesas da empresa (só sócios) -----
+  if (p === "/api/despesas" || p === "/api/despesas.csv" || p.startsWith("/api/despesas/")) return apiDespesas(req, res, url, me);
 
   // ----- brainstorming (só sócios) -----
   if (p === "/api/brainstorm" || p.startsWith("/api/brainstorm/")) return apiBrainstorm(req, res, url, me);
