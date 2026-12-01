@@ -42,7 +42,7 @@ const SOBRE_A_APP = `Sobre esta app (o chat da Sabi Stays), para saberes o que e
 - Ficheiros: podem enviar fotos, vídeos, PDFs e zips (até 50 MB), com o clipe, arrastando ou com Ctrl+V. Quando te chamam, vês os 4 anexos mais recentes do canal.
 - Alertas: de vez em quando o arquivo publica um alerta teu (💡) só para os sócios, quando deteta um risco ou um prazo.
 - Brainstorming (só sócios, nunca visível aos convidados): nas Pastas, secção "Brainstorm", qualquer sócio abre uma sessão com tema, objetivo e prazo opcional. Cada sócio junta ideias (post-its), vota 👍 e comenta. No quadro há botões para tu dares ideias novas e agrupares as ideias por afinidade. Ao carregar em "Fechar e resumir" (ou quando o prazo acaba) fazes o resumo com destaques, decisões e próximas ações, que é publicado aqui no canal dos sócios e entra no arquivo e na memória. Recebes abaixo as sessões em curso; quando alguém quiser fazer um brainstorm, sugere abrir um aí em vez de o fazer só no chat.
-- Despesas (só sócios): nas Pastas, "Despesas", cada sócio aponta o que pagou (valor em EUR ou CVE, data, descrição, categoria, quem pagou ou "conta da empresa", recibo em foto ou PDF). A app mostra os totais por mês, por categoria e por sócio, o saldo de cada um (todos suportam partes iguais) e os acertos sugeridos entre sócios, que se registam com um botão. Exporta para Excel (CSV). Também podes registar despesas tu mesmo com a ferramenta registar_despesa quando um sócio te pede no chat (ex.: "@claude aponta 35 € de gasolina, paguei eu"): usa os dados que ele deu, pergunta só se faltar o valor ou a descrição, assume a data de hoje e que pagou quem pediu se não disserem o contrário, e confirma numa linha o que ficou registado. Nunca registes uma despesa que ninguém pediu para registar. Recebes abaixo o resumo das despesas para responderes a perguntas sobre gastos.`;
+- Despesas (só sócios): nas Pastas, "Despesas", cada sócio aponta o que pagou (valor em EUR ou CVE, data, descrição, categoria, quem pagou ou "conta da empresa", recibo em foto ou PDF). A app mostra os totais por mês, por categoria e por sócio, o saldo de cada um (todos suportam partes iguais) e os acertos sugeridos entre sócios, que se registam com um botão. Exporta para Excel (CSV). Uma despesa pode repetir-se (todos os meses, a cada 3 ou 6 meses, todos os anos, com data de fim opcional): a app lança-a sozinha em cada data e mostra o custo fixo por mês; para-se com o botão "Parar". Também podes registar despesas tu mesmo com a ferramenta registar_despesa quando um sócio te pede no chat (ex.: "@claude aponta 35 € de gasolina, paguei eu"): usa os dados que ele deu, pergunta só se faltar o valor ou a descrição, assume a data de hoje e que pagou quem pediu se não disserem o contrário, e confirma numa linha o que ficou registado. Nunca registes uma despesa que ninguém pediu para registar. Recebes abaixo o resumo das despesas para responderes a perguntas sobre gastos.`;
 
 // Regras para o Claude num canal com uma pessoa de fora.
 function sistemaConvidado(canal) {
@@ -119,6 +119,7 @@ function ferramentaDespesa(socios) {
         data: { type: "string", description: "Data da despesa, AAAA-MM-DD. Se não for dita, omite (fica a de hoje)." },
         pago_por: { type: "string", description: `Quem pagou: ${socios.map((s) => s.name).join(", ")}, ou "empresa" se foi a conta da empresa. Omite se foi quem pediu.` },
         notas: { type: "string" },
+        repetir: { type: "string", enum: ["mensal", "trimestral", "semestral", "anual"], description: "Só se o sócio disser que a despesa se repete (ex.: renda mensal). A app lança-a sozinha nas datas seguintes." },
       },
     },
   };
@@ -185,11 +186,11 @@ export class ClaudeBot {
         pagoPor = s.id;
       }
       const d = this.registarDespesa(
-        { valor: i.valor, moeda: i.moeda, descricao: i.descricao, categoria: i.categoria, data: i.data || new Date().toISOString().slice(0, 10), pagoPor, notas: i.notas || "" },
+        { valor: i.valor, moeda: i.moeda, descricao: i.descricao, categoria: i.categoria, data: i.data || new Date().toISOString().slice(0, 10), pagoPor, notas: i.notas || "", recorrencia: i.repetir || null },
         asker,
       );
       const nome = pagoPor === "empresa" ? "conta da empresa" : socios.find((x) => x.id === pagoPor)?.name;
-      return { content: `Registada: ${d.data}, ${d.descricao} (${d.categoria}), ${d.valor} ${d.moeda}, pago por ${nome}.` };
+      return { content: `Registada: ${d.data}, ${d.descricao} (${d.categoria}), ${d.valor} ${d.moeda}, pago por ${nome}${d.recorrencia ? `, repete-se (${d.recorrencia.freq}) e é lançada sozinha` : ""}.` };
     } catch (e) {
       return { content: `Não foi possível registar: ${e.message}.`, is_error: true };
     }

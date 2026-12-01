@@ -1006,10 +1006,15 @@
       const pagouPeriodo = r.porPagador[s.id] || 0;
       html += `<div class="desp-cartao"><small>${escapar(s.nome)} pagou${despMes ? " neste mês" : ""}</small><strong>${eur.format(pagouPeriodo)}</strong><small class="${s.saldo > 0.5 ? "mais" : s.saldo < -0.5 ? "menos" : ""}">${s.saldo > 0.5 ? `os outros devem-lhe ${eur.format(s.saldo)}` : s.saldo < -0.5 ? `deve ${eur.format(-s.saldo)} aos outros` : "contas acertadas"}</small></div>`;
     }
+    const fixos = (desp.recorrentes || []).reduce((n, x) => n + x.porMes, 0);
+    if (fixos) html += `<div class="desp-cartao"><small>Custos fixos</small><strong>${eur.format(fixos)}</strong><small>por mês, em ${desp.recorrentes.length === 1 ? "1 despesa recorrente" : desp.recorrentes.length + " despesas recorrentes"}</small></div>`;
     if (r.porPagador[desp.empresa]) html += `<div class="desp-cartao"><small>Conta da empresa</small><strong>${eur.format(r.porPagador[desp.empresa])}</strong><small>não entra nos acertos</small></div>`;
     html += `</div>`;
     if (r.acertos.length) {
       html += `<div class="desp-acertos"><b>Para ficarem todos com a mesma parte</b> <small>(cada sócio suporta ${eur.format(r.saldos[0]?.parte || 0)}, desde o início)</small>${r.acertos.map((a, n) => `<div><span>${escapar(a.deNome)} paga <b>${eur.format(a.valor)}</b> a ${escapar(a.paraNome)}</span><button type="button" data-acerto="${n}">Já foi pago</button></div>`).join("")}</div>`;
+    }
+    if (desp.recorrentes?.length) {
+      html += `<h3>Recorrentes (lançadas sozinhas)</h3><ul class="desp-lista">${desp.recorrentes.map((x) => `<li><div class="info"><b>🔁 ${escapar(x.descricao)}</b><small>${escapar(desp.nomesRecorrencia[x.freq])} · próxima a ${new Date(x.proxima + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" })}${x.ate ? ` · até ${new Date(x.ate + "T12:00:00").toLocaleDateString("pt-PT")}` : ""} · pago por ${escapar(nomeSocio(x.pagoPor))}</small></div><div class="valor">${fmtValor(x.valor, x.moeda)}${x.freq !== "mensal" ? `<small>≈ ${eur.format(x.porMes)}/mês</small>` : ""}</div><div class="acoes"><button type="button" data-editar="${x.id}" title="Editar" aria-label="Editar">✎</button><button type="button" data-parar="${x.id}" title="Parar de repetir" aria-label="Parar de repetir">⏹</button></div></li>`).join("")}</ul>`;
     }
     const cats = Object.entries(r.porCategoria).sort((a, b) => b[1] - a[1]);
     if (cats.length) {
@@ -1026,7 +1031,8 @@
       if (d.tipo === "acerto") {
         return `<li class="acerto"><div class="info"><b>↔ ${escapar(nomeSocio(d.pagoPor))} pagou a ${escapar(nomeSocio(d.para))}</b><small>${data} · acerto entre sócios · registado por ${escapar(d.registadoPorNome)}</small></div><div class="valor">${fmtValor(d.valor, d.moeda)}${emEur}</div><div class="acoes">${recibo}<button type="button" data-apagar="${d.id}" title="Apagar" aria-label="Apagar">🗑</button></div></li>`;
       }
-      return `<li><div class="info"><b>${escapar(d.descricao)}</b><small>${data} · ${escapar(d.categoria)} · ${d.pagoPor === desp.empresa ? "pago pela conta da empresa" : "pago por " + escapar(nomeSocio(d.pagoPor))}${d.registadoPor !== d.pagoPor ? ` · registado por ${escapar(d.registadoPorNome)}` : ""}${d.notas ? " · " + escapar(d.notas) : ""}</small></div><div class="valor">${fmtValor(d.valor, d.moeda)}${emEur}</div><div class="acoes">${recibo}<button type="button" data-editar="${d.id}" title="Editar" aria-label="Editar">✎</button><button type="button" data-apagar="${d.id}" title="Apagar" aria-label="Apagar">🗑</button></div></li>`;
+      const rep = d.recorrencia ? ` <span class="desp-rep">🔁 ${escapar(desp.nomesRecorrencia[d.recorrencia.freq])}${d.recorrencia.ativa ? "" : " (terminou)"}</span>` : d.origem ? ` <span class="desp-rep">🔁 automática</span>` : "";
+      return `<li><div class="info"><b>${escapar(d.descricao)}${rep}</b><small>${data} · ${escapar(d.categoria)} · ${d.pagoPor === desp.empresa ? "pago pela conta da empresa" : "pago por " + escapar(nomeSocio(d.pagoPor))}${d.registadoPor !== d.pagoPor ? ` · registado por ${escapar(d.registadoPorNome)}` : ""}${d.notas ? " · " + escapar(d.notas) : ""}</small></div><div class="valor">${fmtValor(d.valor, d.moeda)}${emEur}</div><div class="acoes">${recibo}<button type="button" data-editar="${d.id}" title="Editar" aria-label="Editar">✎</button><button type="button" data-apagar="${d.id}" title="Apagar" aria-label="Apagar">🗑</button></div></li>`;
     }).join("")}</ul>`;
     cx.innerHTML = html;
 
@@ -1036,6 +1042,10 @@
     cx.querySelectorAll("[data-apagar]").forEach((b) => (b.onclick = async () => {
       if (!confirm("Apagar este movimento?")) return;
       try { await pedir("/api/despesas/" + b.dataset.apagar, { method: "DELETE" }); } catch (err) { alert(err.message); }
+    }));
+    cx.querySelectorAll("[data-parar]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Parar de repetir esta despesa? As que já foram lançadas ficam.")) return;
+      try { await pedir(`/api/despesas/${b.dataset.parar}/parar`, { method: "POST", body: "{}" }); } catch (err) { alert(err.message); }
     }));
     cx.querySelectorAll("[data-acerto]").forEach((b) => (b.onclick = async () => {
       const a = r.acertos[Number(b.dataset.acerto)];
@@ -1059,6 +1069,8 @@
       <label class="largo">Descrição<input id="desp-desc" maxlength="200" required placeholder="Ex.: Registo da firma no notário" value="${escapar(v.descricao || "")}"></label>
       <label>Categoria<select id="desp-cat">${desp.categorias.map((c) => `<option${c === v.categoria ? " selected" : ""}>${escapar(c)}</option>`).join("")}</select></label>
       <label>Notas (opcional)<input id="desp-notas" maxlength="500" value="${escapar(v.notas || "")}"></label>
+      ${v.origem ? "" : `<label>Repetir<select id="desp-repetir"><option value="">Não se repete</option>${Object.entries(desp.nomesRecorrencia).map(([k, t]) => `<option value="${k}"${v.recorrencia?.freq === k && v.recorrencia?.ativa !== false ? " selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select></label>
+      <label id="desp-ate-l"${v.recorrencia?.freq ? "" : " hidden"}>Até (opcional)<input id="desp-ate" type="date" value="${v.recorrencia?.ate || ""}"></label>`}
       <label class="largo">Recibo ou fatura (foto ou PDF, opcional)${d?.recibo ? " · já tem um; escolhe outro para substituir" : ""}<input id="desp-recibo" type="file" accept="image/*,application/pdf"></label>
       <div class="botoes"><button type="submit">${d ? "Guardar" : "Apontar despesa"}</button><button type="button" class="secundario" id="desp-cancelar">Cancelar</button><span id="desp-estado" class="ajuda"></span></div>
     </form>`;
@@ -1066,6 +1078,7 @@
 
   function ligarFormDespesa(f, d) {
     $("desp-cancelar").onclick = () => { despForm = null; desenharDespesas(); };
+    $("desp-repetir")?.addEventListener("change", (e) => ($("desp-ate-l").hidden = !e.target.value));
     f.onsubmit = async (e) => {
       e.preventDefault();
       const btn = f.querySelector("button[type=submit]");
@@ -1083,6 +1096,7 @@
           valor: $("desp-valor").value, moeda: $("desp-moeda").value, data: $("desp-data").value,
           pagoPor: $("desp-pagador").value, descricao: $("desp-desc").value, categoria: $("desp-cat").value, notas: $("desp-notas").value,
           ...(recibo ? { recibo } : {}),
+          ...($("desp-repetir") ? { recorrencia: $("desp-repetir").value || null, recorrenciaAte: $("desp-repetir").value ? $("desp-ate").value || null : null } : {}),
         };
         if (d) await pedir("/api/despesas/" + d.id, { method: "PUT", body: JSON.stringify(dados) });
         else await pedir("/api/despesas", { method: "POST", body: JSON.stringify(dados) });

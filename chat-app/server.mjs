@@ -10,7 +10,7 @@ import { ClaudeBot, MODEL, estimateCost } from "./lib/claude.mjs";
 import { Arquivo, arquivarLote } from "./lib/arquivo.mjs";
 import { Ficheiros, MAX_MB, TOTAL_MB } from "./lib/ficheiros.mjs";
 import { Push } from "./lib/push.mjs";
-import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA } from "./lib/despesas.mjs";
+import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA, NOME_RECORRENCIA } from "./lib/despesas.mjs";
 import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
 
@@ -558,9 +558,25 @@ function reciboValido(me, id) {
 function registarDespesa(dados, autor, reciboId = null) {
   const d = despesas.criar(dados, { autor, socios: sociosAtivos(), recibo: reciboId });
   if (reciboId) ficheiros.ligarDespesa(reciboId, d.id);
+  lancarRecorrentes();
   publicarDespesas();
   return d;
 }
+
+// Despesas recorrentes: lançar as que chegaram à data (ao arrancar, de hora a hora e depois de cada alteração).
+function lancarRecorrentes() {
+  const criadas = despesas.lancarRecorrentes(hojeCaboVerde());
+  if (criadas.length) {
+    console.log(`Despesas recorrentes lançadas: ${criadas.length}`);
+    publicarDespesas();
+  }
+  return criadas;
+}
+function hojeCaboVerde() {
+  return new Date(Date.now() - 60 * 60_000).toISOString().slice(0, 10); // UTC-1
+}
+setTimeout(lancarRecorrentes, 5_000).unref();
+setInterval(lancarRecorrentes, 60 * 60_000).unref();
 
 async function apiDespesas(req, res, url, me) {
   const p = url.pathname;
@@ -576,6 +592,8 @@ async function apiDespesas(req, res, url, me) {
       moedas: MOEDAS,
       cambio: CVE_POR_EUR,
       empresa: EMPRESA,
+      recorrentes: despesas.recorrentes(),
+      nomesRecorrencia: NOME_RECORRENCIA,
     });
   }
   if (p === "/api/despesas.csv" && method === "GET") {
@@ -603,8 +621,15 @@ async function apiDespesas(req, res, url, me) {
       else if (dados.recibo && dados.recibo !== atual.recibo) recibo = reciboValido(me, dados.recibo);
       const d = despesas.editar(dm[1], dados, { socios: sociosAtivos(), recibo });
       if (recibo) ficheiros.ligarDespesa(recibo, d.id);
+      lancarRecorrentes();
       publicarDespesas();
       return send(res, 200, { despesa: d });
+    }
+    const pm = p.match(/^\/api\/despesas\/([a-f0-9]{16})\/parar$/);
+    if (pm && method === "POST") {
+      despesas.pararRecorrencia(pm[1]);
+      publicarDespesas();
+      return send(res, 200, { ok: true });
     }
     if (dm && method === "DELETE") {
       despesas.apagar(dm[1]);
