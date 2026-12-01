@@ -137,6 +137,7 @@ Nas Pastas, em **Contas → Despesas**, cada sócio aponta o que pagou: valor (E
 
 - Totais por mês, por categoria e por sócio. Os valores em CVE são convertidos para euros.
 - Saldos: todos os sócios suportam partes iguais do que foi pago pelos sócios. A app sugere os acertos ("Lisa paga X € ao Marco") e o botão **Já foi pago** regista-os.
+- **Recorrentes:** no campo "Repetir" escolhe todos os meses, a cada 3 ou 6 meses ou todos os anos, com data de fim opcional. O servidor lança-as sozinho em cada data (verifica de hora a hora). Se a primeira data for no passado, lança também os meses em falta. O botão ⏹ para a repetição, e as despesas já lançadas ficam.
 - **Exportar para Excel** descarrega um CSV com todos os movimentos.
 - No chat: "@claude aponta 35 € de gasolina, paguei eu" e o Claude regista a despesa.
 - Os convidados não veem nada disto. Os dados ficam em `despesas.json`, na pasta de dados; os recibos ficam com os outros ficheiros.
