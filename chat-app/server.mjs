@@ -13,6 +13,7 @@ import { Push } from "./lib/push.mjs";
 import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA, NOME_RECORRENCIA } from "./lib/despesas.mjs";
 import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
+import { Hostaway } from "./lib/hostaway.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -33,6 +34,7 @@ const ficheiros = new Ficheiros(DATA_DIR);
 const push = new Push(DATA_DIR);
 const brainstorm = new Brainstorm(DATA_DIR);
 const despesas = new Despesas(DATA_DIR);
+const hostaway = new Hostaway(DATA_DIR);
 const sociosAtivos = () => store.members.filter((m) => m.role === "socio" && m.active);
 const CANAIS_DIR = path.join(DATA_DIR, "canais");
 fs.mkdirSync(CANAIS_DIR, { recursive: true, mode: 0o700 });
@@ -642,6 +644,75 @@ async function apiDespesas(req, res, url, me) {
   return send(res, 404, { erro: "não encontrado" });
 }
 
+// ---------- reservas no site (via Hostaway) ----------
+// Rotas públicas /publico/... usadas por sabistays-sal.com / sabi-stays.com (sem sessão, com CORS).
+
+const SITE_ORIGENS = (process.env.SITE_ORIGENS || "https://sabistays-sal.com,https://www.sabistays-sal.com,https://sabi-stays.com,https://www.sabi-stays.com,https://sabi-stays.pt,https://www.sabi-stays.pt,https://sabi-stays.cv,https://www.sabi-stays.cv")
+  .split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
+const ipDe = (req) => req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
+
+/** Aviso aos sócios no canal dos sócios + notificação no telemóvel. */
+function avisarSocios(texto, titulo) {
+  const msg = store.addMessage({ authorId: null, authorName: "Reservas", kind: "sistema", text: texto, soSocios: true, canal: "socios" });
+  broadcast("mensagem", msg, (m) => podeVer(m, msg));
+  push.enviar((memberId) => {
+    const m = store.getMember(memberId);
+    return m && m.active && m.role === "socio" ? { titulo, corpo: texto.slice(0, 180), urgente: true, id: msg.id } : null;
+  }).catch((err) => console.error("notificações:", err.message));
+}
+
+function cors(req) {
+  const origin = String(req.headers.origin || "").replace(/\/$/, "");
+  if (!origin || !SITE_ORIGENS.includes(origin)) return {};
+  return { "Access-Control-Allow-Origin": origin, "Vary": "Origin", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400" };
+}
+
+async function publico(req, res, url) {
+  const p = url.pathname;
+  const method = req.method;
+  const h = cors(req);
+  if (method === "OPTIONS") {
+    res.writeHead(204, h);
+    return res.end();
+  }
+  const ok = (status, body, extra = {}) => send(res, status, body, { ...h, ...extra });
+  const falhou = (e) => ok(e.status || 500, { erro: e.status ? e.message : "erro interno", codigo: e.codigo || null, minimo: e.minimo, max: e.max });
+
+  // Webhook do Hostaway: avisa os sócios no chat de cada reserva nova ou cancelada (Airbnb, Booking, site…).
+  if (p === "/publico/hostaway/webhook" && method === "POST") {
+    if (!Hostaway.webhookValido(req)) return send(res, 401, { erro: "não autorizado" }, { "WWW-Authenticate": 'Basic realm="sabi"' });
+    const ev = await readJson(req, 200_000);
+    const texto = Hostaway.textoWebhook(ev);
+    if (texto) avisarSocios(texto, texto.startsWith("🚫") ? "Reserva cancelada" : "Nova reserva");
+    return send(res, 200, { ok: true });
+  }
+
+  if (!hostaway.ligado) return ok(503, { erro: "reservas ainda não abertas", codigo: "desligado" });
+  if (method === "GET" && rateLimited(`pub:${ipDe(req)}`, 300, 10 * 60_000)) return ok(429, { erro: "demasiados pedidos; espera um pouco" });
+
+  try {
+    if (p === "/publico/casas" && method === "GET") {
+      return ok(200, { casas: await hostaway.casas(), reservarUrl: hostaway.reservaUrl ? true : false }, { "Cache-Control": "public, max-age=120" });
+    }
+    let m = p.match(/^\/publico\/casas\/(\d{1,12})\/calendario$/);
+    if (m && method === "GET") {
+      const dias = await hostaway.calendario(m[1]);
+      // Só livre/ocupado e mínimo de noites; o preço por noite vai na cotação.
+      return ok(200, { dias: dias.map((d) => ({ d: d.data, l: d.livre ? 1 : 0, m: d.minNoites || undefined })) }, { "Cache-Control": "public, max-age=120" });
+    }
+    if (p === "/publico/cotacao" && method === "POST") {
+      const origin = String(req.headers.origin || "").replace(/\/$/, "");
+      if (origin && !SITE_ORIGENS.includes(origin) && !sameOrigin(req)) return ok(403, { erro: "origem não permitida" });
+      if (rateLimited(`cot:${ipDe(req)}`, 60, 10 * 60_000)) return ok(429, { erro: "demasiados pedidos; espera um pouco" });
+      const d = await readJson(req, 5_000);
+      return ok(200, { cotacao: await hostaway.cotacao(String(d.casa || ""), d) });
+    }
+  } catch (e) {
+    return falhou(e);
+  }
+  return ok(404, { erro: "não encontrado" });
+}
+
 // ---------- ficheiros: servir com suporte a Range (para vídeos) ----------
 
 function podeVerFicheiro(me, f) {
@@ -1037,6 +1108,7 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    if (url.pathname.startsWith("/publico/")) return await publico(req, res, url);
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
     return serveStatic(req, res, url);
@@ -1048,6 +1120,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Chat Sabi Stays a correr em http://${HOST}:${PORT}`);
+  console.log(hostaway.ligado ? "Hostaway ligado: reservas no site ativas." : "Hostaway desligado: falta HOSTAWAY_CONTA/HOSTAWAY_CHAVE (o site mostra a lista de espera).");
   console.log(claude.enabled ? `Claude ligado (limite mensal ${MONTHLY_LIMIT_USD} USD).` : "Claude desligado: falta ANTHROPIC_API_KEY.");
   if (!store.members.some((m) => m.role === "socio")) {
     console.log("Ainda não há sócios. Crie o primeiro com: node admin.mjs novo-socio \"Nome\"");

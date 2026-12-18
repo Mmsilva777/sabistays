@@ -24,6 +24,7 @@
     <nav aria-label="Principal">
       <a class="nav-link" href="#como"><span lang="pt">Como funciona</span><span lang="en">How it works</span></a>
       <a class="nav-link" href="#simulacao"><span lang="pt">Simulação</span><span lang="en">Estimate</span></a>
+      <a class="nav-link" href="#reservar" data-com-reservas hidden><span lang="pt">Reservar</span><span lang="en">Book</span></a>
       <a class="nav-link" href="#faq">FAQ</a>
       <div class="langs" role="group" aria-label="Idioma / Language">
         <button type="button" data-set-lang="pt" aria-pressed="true">PT</button>
@@ -44,7 +45,8 @@
       <p class="lead"><span lang="pt">A Sabi Stays vai gerir alojamento de curta duração na Ilha do Sal: anúncio, reservas, hóspedes, limpeza e manutenção. Tu só recebes o rendimento e o relatório do mês.</span><span lang="en">Sabi Stays will manage short-term rentals on Sal: listing, bookings, guests, cleaning and maintenance. You just get the income and a monthly report.</span></p>
       <div class="ctas">
         <a class="btn" href="#proprietarios"><span lang="pt">Tenho casa no Sal</span><span lang="en">I own a home on Sal</span></a>
-        <a class="btn ghost" href="#hospedes"><span lang="pt">Quero passar férias no Sal</span><span lang="en">I want to holiday on Sal</span></a>
+        <a class="btn ghost" href="#hospedes" data-sem-reservas><span lang="pt">Quero passar férias no Sal</span><span lang="en">I want to holiday on Sal</span></a>
+        <a class="btn ghost" href="#reservar" data-com-reservas hidden><span lang="pt">Reservar uma estadia</span><span lang="en">Book a stay</span></a>
       </div>
     </div>
     <figure>
@@ -226,6 +228,15 @@
   </div>
 </section>
 
+<section class="areia" id="reservar" hidden data-api="https://chat.sabistays-sal.com">
+  <div class="wrap">
+    <span class="eyebrow"><span lang="pt">Para viajantes</span><span lang="en">For travellers</span></span>
+    <h2><span lang="pt">Reserva uma casa Sabi no Sal</span><span lang="en">Book a Sabi home on Sal</span></h2>
+    <p class="lead"><span lang="pt">Reserva direta, sem comissões de plataformas: escolhe a casa, vê as datas livres e o preço final, e paga em segurança.</span><span lang="en">Book direct, with no platform fees: pick a home, see the free dates and the final price, and pay securely.</span></p>
+    <div class="casas"></div>
+  </div>
+</section>
+
 <section id="hospedes">
   <div class="wrap hospedes">
     <img src="assets/img/noite.jpg" alt="Passadiço iluminado à noite junto a um bar de praia no Sal" width="800" height="1713" loading="lazy">
@@ -292,5 +303,6 @@
 </footer>
 
 <script src="assets/site.js"></script>
+<script src="assets/reservas.js" defer></script>
 </body>
 </html>

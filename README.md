@@ -6,3 +6,7 @@ Formulários preparados para Netlify Forms (`proprietarios`, `hospedes`); noutro
 ## Chat interno
 
 A pasta `chat-app/` tem o chat privado dos sócios (com convidados e o Claude quando chamado com @claude). Corre no VPS, não no GitHub Pages. Ver `chat-app/LEIA-ME.md`.
+
+## Reservas diretas
+
+A secção **Reservar** mostra as casas do Hostaway (datas livres e preço) e leva o hóspede ao checkout do Hostaway para pagar. Aparece sozinha quando o Hostaway estiver ligado ao servidor; até lá fica a lista de espera. Ver `RESERVAS-HOSTAWAY.md`.
