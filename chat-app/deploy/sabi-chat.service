@@ -1,6 +1,7 @@
 [Unit]
 Description=Chat interno Sabi Stays
-After=network-online.target
+# Esperar pelo Docker: no VPS o chat escuta no IP da rede do Docker (172.18.0.1), que só existe depois de o Docker arrancar.
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
