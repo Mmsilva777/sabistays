@@ -731,8 +731,14 @@ function hostDe(req) {
   return String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
 }
 const ehSite = (req) => SITE_HOSTS.has(hostDe(req));
+// Domínio principal do site: os outros domínios redirecionam para aqui (vazio = não redirecionar).
+const SITE_PRINCIPAL = (process.env.SITE_PRINCIPAL ?? "sabi-stays.com").trim().toLowerCase();
 
 function servirSite(req, res, url) {
+  if (SITE_PRINCIPAL && hostDe(req) !== SITE_PRINCIPAL) {
+    res.writeHead(301, { ...SITE_HEADERS, Location: `https://${SITE_PRINCIPAL}${url.pathname}${url.search}`, "Cache-Control": "public, max-age=3600" });
+    return res.end();
+  }
   let p = decodeURIComponent(url.pathname);
   if (p === "/") p = "/index.html";
   if (!SITE_PAGINAS.has(p) && !p.startsWith("/assets/")) return siteNaoEncontrado(res);
