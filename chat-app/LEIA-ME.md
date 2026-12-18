@@ -154,7 +154,7 @@ Além do link pessoal, cada pessoa pode definir um utilizador e uma palavra-pass
 
 ## Site no mesmo servidor
 
-O servidor do chat também serve o site (pasta raiz do repositório) quando o pedido chega por `sabistays-sal.com`, `sabi-stays.com` (com ou sem `www`, e `.pt`/`.cv`). O site atualiza-se sozinho com o resto (auto-atualização a cada 10 minutos).
+O servidor do chat também serve o site (pasta raiz do repositório) quando o pedido chega por `sabistays-sal.com`, `sabi-stays.com` (com ou sem `www`, e `.pt`/`.cv`). O site atualiza-se sozinho com o resto (auto-atualização a cada 10 minutos). O domínio principal é `sabi-stays.com`: os outros (`www`, `sabistays-sal.com`, `.pt`, `.cv`) redirecionam para lá. Muda-se com `SITE_PRINCIPAL=` no `/etc/sabi-chat.env` (vazio = sem redirecionar).
 
 - **Inscrições** dos formulários: guardadas em `/var/lib/sabi-chat/inscricoes.jsonl`. Cada uma aparece no canal dos sócios. A lista completa descarrega-se (só sócios, com sessão iniciada) em `https://chat.sabistays-sal.com/api/inscricoes.csv`.
 - **Reservas**: ver `RESERVAS-HOSTAWAY.md` na raiz.
