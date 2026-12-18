@@ -4,7 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store, hashToken } from "./lib/store.mjs";
+import { Store, hashToken, newId } from "./lib/store.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { ClaudeBot, MODEL, estimateCost } from "./lib/claude.mjs";
 import { Arquivo, arquivarLote } from "./lib/arquivo.mjs";
@@ -652,8 +652,8 @@ const SITE_ORIGENS = (process.env.SITE_ORIGENS || "https://sabistays-sal.com,htt
 const ipDe = (req) => req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
 
 /** Aviso aos sócios no canal dos sócios + notificação no telemóvel. */
-function avisarSocios(texto, titulo) {
-  const msg = store.addMessage({ authorId: null, authorName: "Reservas", kind: "sistema", text: texto, soSocios: true, canal: "socios" });
+function avisarSocios(texto, titulo, autor = "Reservas") {
+  const msg = store.addMessage({ authorId: null, authorName: autor, kind: "sistema", text: texto, soSocios: true, canal: "socios" });
   broadcast("mensagem", msg, (m) => podeVer(m, msg));
   push.enviar((memberId) => {
     const m = store.getMember(memberId);
@@ -676,7 +676,10 @@ async function publico(req, res, url) {
     return res.end();
   }
   const ok = (status, body, extra = {}) => send(res, status, body, { ...h, ...extra });
-  const falhou = (e) => ok(e.status || 500, { erro: e.status ? e.message : "erro interno", codigo: e.codigo || null, minimo: e.minimo, max: e.max });
+  const falhou = (e) => {
+    if (!e.status) console.error("reservas:", e.message);
+    return ok(e.status || 502, { erro: e.status ? e.message : "o sistema de reservas não respondeu; tenta daqui a pouco", codigo: e.codigo || null, minimo: e.minimo, max: e.max });
+  };
 
   // Webhook do Hostaway: avisa os sócios no chat de cada reserva nova ou cancelada (Airbnb, Booking, site…).
   if (p === "/publico/hostaway/webhook" && method === "POST") {
@@ -711,6 +714,101 @@ async function publico(req, res, url) {
     return falhou(e);
   }
   return ok(404, { erro: "não encontrado" });
+}
+
+// ---------- site público (sabistays-sal.com, sabi-stays.com) ----------
+// O mesmo servidor serve o site estático da raiz do repositório quando o pedido chega por um destes domínios.
+
+const SITE_HOSTS = new Set((process.env.SITE_HOSTS || "sabistays-sal.com,www.sabistays-sal.com,sabi-stays.com,www.sabi-stays.com,sabi-stays.pt,www.sabi-stays.pt,sabi-stays.cv,www.sabi-stays.cv")
+  .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(here, ".."));
+const SITE_PAGINAS = new Set(["/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt"]);
+const SITE_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
+const SITE_MIME = { ...MIME, ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml" };
+const INSCRICOES = path.join(DATA_DIR, "inscricoes.jsonl");
+
+function hostDe(req) {
+  return String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+}
+const ehSite = (req) => SITE_HOSTS.has(hostDe(req));
+
+function servirSite(req, res, url) {
+  let p = decodeURIComponent(url.pathname);
+  if (p === "/") p = "/index.html";
+  if (!SITE_PAGINAS.has(p) && !p.startsWith("/assets/")) return siteNaoEncontrado(res);
+  const file = path.normalize(path.join(SITE_DIR, p));
+  if (!file.startsWith(SITE_DIR + path.sep) || file.includes(`${path.sep}.`)) return siteNaoEncontrado(res);
+  fs.readFile(file, (err, buf) => {
+    if (err) return siteNaoEncontrado(res);
+    const ext = path.extname(file);
+    const cache = ext === ".html" || ext === ".js" || ext === ".css" ? "no-cache" : "public, max-age=604800";
+    res.writeHead(200, { ...SITE_HEADERS, "Content-Type": SITE_MIME[ext] || "application/octet-stream", "Cache-Control": cache });
+    res.end(req.method === "HEAD" ? undefined : buf);
+  });
+}
+function siteNaoEncontrado(res) {
+  res.writeHead(302, { ...SITE_HEADERS, Location: "/" });
+  res.end();
+}
+
+/** Inscrições do site (proprietários e lista de espera dos viajantes): guardar e avisar os sócios. */
+async function receberInscricao(req, res) {
+  const ip = ipDe(req);
+  if (rateLimited(`insc:${ip}`, 8, 60 * 60_000)) return send(res, 429, { erro: "demasiados envios; tenta mais tarde" });
+  let size = 0;
+  const partes = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > 20_000) return send(res, 413, { erro: "pedido demasiado grande" });
+    partes.push(c);
+  }
+  const bruto = Buffer.concat(partes).toString("utf8");
+  let campos;
+  try {
+    campos = String(req.headers["content-type"] || "").includes("json") ? JSON.parse(bruto || "{}") : Object.fromEntries(new URLSearchParams(bruto));
+  } catch {
+    return send(res, 400, { erro: "pedido inválido" });
+  }
+  if (campos["bot-field"]) return send(res, 200, { ok: true }); // armadilha para robôs
+  const tipo = campos["form-name"] === "proprietarios" ? "proprietarios" : campos["form-name"] === "hospedes" ? "hospedes" : null;
+  if (!tipo) return send(res, 400, { erro: "formulário desconhecido" });
+  const dados = {};
+  for (const [k, v] of Object.entries(campos)) {
+    if (k === "form-name" || k === "bot-field") continue;
+    dados[String(k).slice(0, 40)] = String(v).replace(/\r/g, "").trim().slice(0, 1500);
+  }
+  if (!dados.email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dados.email)) return send(res, 400, { erro: "email inválido" });
+  const registo = { id: newId(), at: new Date().toISOString(), tipo, ...dados };
+  fs.appendFileSync(INSCRICOES, JSON.stringify(registo) + "\n", { mode: 0o600 });
+  const resumo = tipo === "proprietarios"
+    ? `🔑 Nova inscrição de proprietário no site: ${dados.nome || "?"} · ${dados.email}${dados.telefone ? " · " + dados.telefone : ""}${dados.zona ? " · " + dados.zona : ""}${dados.quando ? " · " + dados.quando : ""}`
+    : `✈️ Novo viajante na lista de espera: ${dados.nome || "?"} · ${dados.email}${dados.pais ? " · " + dados.pais : ""}${dados.quando ? " · " + dados.quando : ""}`;
+  avisarSocios(resumo + (dados.origem && dados.origem !== "direto" ? ` (veio de ${dados.origem})` : ""), tipo === "proprietarios" ? "Novo proprietário inscrito" : "Novo viajante inscrito", "Site");
+  // Sem JavaScript, o navegador envia o formulário normalmente: mostrar a página de agradecimento.
+  if (String(req.headers.accept || "").includes("text/html")) {
+    res.writeHead(303, { ...SITE_HEADERS, Location: "/obrigado.html" });
+    return res.end();
+  }
+  return send(res, 200, { ok: true });
+}
+
+function lerInscricoes() {
+  try {
+    return fs.readFileSync(INSCRICOES, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function csvInscricoes() {
+  const lista = lerInscricoes();
+  const colunas = ["at", "tipo", ...new Set(lista.flatMap((r) => Object.keys(r)).filter((k) => !["id", "at", "tipo"].includes(k)))];
+  const esc = (v) => {
+    let s = String(v ?? "");
+    if (/^[=+\-@]/.test(s)) s = "'" + s; // evitar fórmulas no Excel
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return "\ufeff" + [colunas.join(";"), ...lista.map((r) => colunas.map((c) => esc(r[c])).join(";"))].join("\n");
 }
 
 // ---------- ficheiros: servir com suporte a Range (para vídeos) ----------
@@ -1018,6 +1116,9 @@ async function api(req, res, url) {
   }
 
   // ----- despesas da empresa (só sócios) -----
+  if (p === "/api/inscricoes.csv" && method === "GET" && me.role === "socio") {
+    return send(res, 200, csvInscricoes(), { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="sabi-inscricoes-${new Date().toISOString().slice(0, 10)}.csv"` });
+  }
   if (p === "/api/despesas" || p === "/api/despesas.csv" || p.startsWith("/api/despesas/")) return apiDespesas(req, res, url, me);
 
   // ----- brainstorming (só sócios) -----
@@ -1108,7 +1209,12 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    if (url.pathname === "/publico/inscricao" && req.method === "POST") return await receberInscricao(req, res);
     if (url.pathname.startsWith("/publico/")) return await publico(req, res, url);
+    if (ehSite(req)) {
+      if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
+      return servirSite(req, res, url);
+    }
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
     return serveStatic(req, res, url);

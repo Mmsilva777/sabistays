@@ -150,3 +150,16 @@ Além do link pessoal, cada pessoa pode definir um utilizador e uma palavra-pass
 - Máximo de 8 tentativas por utilizador e 20 por IP a cada 15 minutos.
 - No servidor: `sabi-chat nova-senha <nome|id> [utilizador]` cria uma palavra-passe aleatória (útil para quem perdeu o link).
 - Um **Novo link** termina também as sessões abertas com palavra-passe e apaga a palavra-passe dessa pessoa, por segurança.
+
+
+## Site no mesmo servidor
+
+O servidor do chat também serve o site (pasta raiz do repositório) quando o pedido chega por `sabistays-sal.com`, `sabi-stays.com` (com ou sem `www`, e `.pt`/`.cv`). O site atualiza-se sozinho com o resto (auto-atualização a cada 10 minutos).
+
+- **Inscrições** dos formulários: guardadas em `/var/lib/sabi-chat/inscricoes.jsonl`. Cada uma aparece no canal dos sócios. A lista completa descarrega-se (só sócios, com sessão iniciada) em `https://chat.sabistays-sal.com/api/inscricoes.csv`.
+- **Reservas**: ver `RESERVAS-HOSTAWAY.md` na raiz.
+
+Para ligar os domínios (uma vez):
+1. No servidor, como root: `bash /opt/sabistays/chat-app/deploy/ligar-site.sh` (acrescenta o bloco ao Caddyfile do guesttv, com cópia, valida e recarrega).
+2. No DNS de `sabistays-sal.com` (Squarespace → Domains → DNS): apagar os registos A da Squarespace em `@` e o `www`, e criar `A @ → IP do VPS` e `A www → IP do VPS` (ou `CNAME www → sabistays-sal.com`). Não mexer no registo `chat`.
+3. No DNS de `sabi-stays.com` (Nominus): `A @` e `A www` para o IP do VPS. Não mexer nos registos MX/TXT do email.

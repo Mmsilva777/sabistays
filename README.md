@@ -1,7 +1,7 @@
 # Sabi Stays · site de pré-lançamento
 
-Site estático (PT/EN) de sabistays-sal.com: gestão de alojamento de curta duração na Ilha do Sal.
-Formulários preparados para Netlify Forms (`proprietarios`, `hospedes`); noutros alojamentos funcionam em modo de pré-visualização.
+Site estático (PT/EN) de sabistays-sal.com e sabi-stays.com: gestão de alojamento de curta duração na Ilha do Sal.
+Servido pelo mesmo servidor do chat (`chat-app/`, no VPS), que responde com o site quando o pedido chega por um dos domínios do site. Os formulários (`proprietarios`, `hospedes`) são guardados no servidor (`/var/lib/sabi-chat/inscricoes.jsonl`), cada inscrição aparece no chat dos sócios e a lista completa descarrega-se em `https://chat.sabistays-sal.com/api/inscricoes.csv` (só sócios). Fora dos nossos domínios os formulários funcionam em modo de pré-visualização. Ver `chat-app/LEIA-ME.md` → "Site no mesmo servidor".
 
 ## Chat interno
 

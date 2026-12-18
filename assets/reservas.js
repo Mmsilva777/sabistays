@@ -184,7 +184,7 @@
   // Mudar de língua: voltar a desenhar.
   new MutationObserver(function () { if (casas.length) { cartoes(); if (dlg && dlg.open) desenhar(); } }).observe(root, { attributes: true, attributeFilter: ['data-lang'] });
 
-  if (!API) return;
+  if (!sec.hasAttribute('data-api')) return;
   pedir('/publico/casas').then(function (r) {
     casas = (r.casas || []).filter(function (c) { return c && c.nome; });
     if (!casas.length) return;
