@@ -58,7 +58,7 @@
   }
   ['preco', 'ocup'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('input', sim); });
 
-  // Formulários (Netlify Forms; fora do domínio funciona em modo de pré-visualização)
+  // Formulários (guardados no servidor da Sabi Stays; fora dos nossos domínios funciona em modo de pré-visualização)
   var MSG = {
     pt: { falta: 'Preenche os campos em falta e aceita a política de privacidade.', enviar: 'A enviar…', erro: 'Não foi possível enviar. Tenta de novo ou escreve para ola@sabistays-sal.com.',
           okP: 'Obrigado! A tua casa está na lista.', okPt: 'Vamos entrar em contacto nas próximas semanas para uma conversa de 15 minutos.',
@@ -67,7 +67,8 @@
           okP: "Thank you! Your home is on the list.", okPt: "We'll be in touch in the coming weeks for a 15-minute call.",
           okH: "Thank you! You're on the list.", okHt: "We'll email you when the first homes open.", prev: '(Preview: nothing was sent.)' }
   };
-  var aoVivo = /(^|\.)sabistays-sal\.com$|netlify\.app$/.test(location.hostname);
+  // No ar: o servidor da Sabi Stays guarda as inscrições e avisa os sócios no chat.
+  var aoVivo = /(^|\.)sabistays-sal\.com$|(^|\.)sabi-stays\.(com|pt|cv)$/.test(location.hostname);
 
   document.querySelectorAll('form.f').forEach(function (form) {
     var estado = form.querySelector('.estado');
@@ -83,7 +84,7 @@
       btn.disabled = true; estado.className = 'estado full'; estado.textContent = m.enviar;
       var dados = new URLSearchParams(new FormData(form)).toString();
       var envio = aoVivo
-        ? fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: dados })
+        ? fetch('/publico/inscricao', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: dados })
             .then(function (r) { if (!r.ok) throw new Error(r.status); })
         : new Promise(function (ok) { setTimeout(ok, 500); });
       envio.then(function () {
