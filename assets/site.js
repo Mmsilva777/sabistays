@@ -60,10 +60,10 @@
 
   // Formulários (guardados no servidor da Sabi Stays; fora dos nossos domínios funciona em modo de pré-visualização)
   var MSG = {
-    pt: { falta: 'Preenche os campos em falta e aceita a política de privacidade.', enviar: 'A enviar…', erro: 'Não foi possível enviar. Tenta de novo ou escreve para ola@sabistays-sal.com.',
+    pt: { falta: 'Preenche os campos em falta e aceita a política de privacidade.', enviar: 'A enviar…', erro: 'Não foi possível enviar. Tenta de novo ou escreve para info@sabi-stays.com.',
           okP: 'Obrigado! A tua casa está na lista.', okPt: 'Vamos entrar em contacto nas próximas semanas para uma conversa de 15 minutos.',
           okH: 'Obrigado! Estás na lista.', okHt: 'Avisamos-te por email quando as primeiras casas abrirem.', prev: '(Pré-visualização: nada foi enviado.)' },
-    en: { falta: 'Please fill in the missing fields and accept the privacy policy.', enviar: 'Sending…', erro: "Couldn't send. Please try again or email ola@sabistays-sal.com.",
+    en: { falta: 'Please fill in the missing fields and accept the privacy policy.', enviar: 'Sending…', erro: "Couldn't send. Please try again or email info@sabi-stays.com.",
           okP: "Thank you! Your home is on the list.", okPt: "We'll be in touch in the coming weeks for a 15-minute call.",
           okH: "Thank you! You're on the list.", okHt: "We'll email you when the first homes open.", prev: '(Preview: nothing was sent.)' }
   };
