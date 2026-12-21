@@ -6,16 +6,18 @@
   if (!sec || !window.fetch) return;
   var API = (sec.getAttribute('data-api') || '').replace(/\/$/, '');
   var root = document.documentElement;
-  var L = function () { return root.getAttribute('data-lang') === 'en' ? 'en' : 'pt'; };
+  var L = function () { var l = root.getAttribute('data-lang'); return l === 'en' || l === 'it' ? l : 'pt'; };
+  var LOC = { pt: 'pt-PT', en: 'en-GB', it: 'it-IT' };
   var T = {
     pt: { desde: 'desde', noite: '/noite', hosp: 'hóspedes', quartos: 'quartos', wc: 'WC', ver: 'Ver datas e preço', entrada: 'Entrada', saida: 'Saída', escolhe: 'Escolhe o dia de entrada no calendário.', escolheS: 'Agora escolhe o dia de saída.', calc: 'A calcular o preço…', total: 'Total', noites: 'noites', reservar: 'Reservar e pagar', seguro: 'Pagamento seguro. Confirmação imediata por email.', semLink: 'Para reservar estas datas, escreve-nos para info@sabi-stays.com.', erro: 'Não foi possível ver o preço. Tenta outras datas.', fechar: 'Fechar', pessoas: 'Hóspedes', livre: 'livre', ocupado: 'ocupado', limpar: 'Limpar datas', minimo: 'Estadia mínima: ', comod: 'O que a casa tem', meses: ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'], dias: ['S','T','Q','Q','S','S','D'] },
-    en: { desde: 'from', noite: '/night', hosp: 'guests', quartos: 'bedrooms', wc: 'bath', ver: 'See dates and price', entrada: 'Check-in', saida: 'Check-out', escolhe: 'Pick your check-in day on the calendar.', escolheS: 'Now pick your check-out day.', calc: 'Getting the price…', total: 'Total', noites: 'nights', reservar: 'Book and pay', seguro: 'Secure payment. Instant confirmation by email.', semLink: 'To book these dates, email us at info@sabi-stays.com.', erro: "Couldn't get a price. Try other dates.", fechar: 'Close', pessoas: 'Guests', livre: 'available', ocupado: 'booked', limpar: 'Clear dates', minimo: 'Minimum stay: ', comod: 'Amenities', meses: ['January','February','March','April','May','June','July','August','September','October','November','December'], dias: ['M','T','W','T','F','S','S'] }
+    en: { desde: 'from', noite: '/night', hosp: 'guests', quartos: 'bedrooms', wc: 'bath', ver: 'See dates and price', entrada: 'Check-in', saida: 'Check-out', escolhe: 'Pick your check-in day on the calendar.', escolheS: 'Now pick your check-out day.', calc: 'Getting the price…', total: 'Total', noites: 'nights', reservar: 'Book and pay', seguro: 'Secure payment. Instant confirmation by email.', semLink: 'To book these dates, email us at info@sabi-stays.com.', erro: "Couldn't get a price. Try other dates.", fechar: 'Close', pessoas: 'Guests', livre: 'available', ocupado: 'booked', limpar: 'Clear dates', minimo: 'Minimum stay: ', comod: 'Amenities', meses: ['January','February','March','April','May','June','July','August','September','October','November','December'], dias: ['M','T','W','T','F','S','S'] },
+    it: { desde: 'da', noite: '/notte', hosp: 'ospiti', quartos: 'camere', wc: 'bagni', ver: 'Vedi date e prezzo', entrada: 'Arrivo', saida: 'Partenza', escolhe: 'Scegli il giorno di arrivo sul calendario.', escolheS: 'Ora scegli il giorno di partenza.', calc: 'Calcolo del prezzo…', total: 'Totale', noites: 'notti', reservar: 'Prenota e paga', seguro: 'Pagamento sicuro. Conferma immediata via email.', semLink: 'Per prenotare queste date, scrivici a info@sabi-stays.com.', erro: 'Non è stato possibile calcolare il prezzo. Prova altre date.', fechar: 'Chiudi', pessoas: 'Ospiti', livre: 'libero', ocupado: 'occupato', limpar: 'Cancella date', minimo: 'Soggiorno minimo: ', comod: 'Servizi della casa', meses: ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'], dias: ['L','M','M','G','V','S','D'] }
   };
   // Nomes das parcelas do preço que o Hostaway devolve em inglês.
   var PT_COMP = { 'base rate': 'Alojamento', 'cleaning fee': 'Limpeza', 'cleaning': 'Limpeza', 'tourist tax': 'Taxa turística', 'city tax': 'Taxa turística', 'vat': 'IVA', 'taxes': 'Impostos', 'discount': 'Desconto', 'weekly discount': 'Desconto semanal', 'monthly discount': 'Desconto mensal', 'pet fee': 'Animais', 'extra guest fee': 'Hóspede extra', 'security deposit': 'Caução' };
   var casas = [];
   var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  var money = function (v, moeda) { return new Intl.NumberFormat(L() === 'pt' ? 'pt-PT' : 'en-GB', { style: 'currency', currency: moeda || 'EUR', maximumFractionDigits: v % 1 ? 2 : 0 }).format(v); };
+  var money = function (v, moeda) { return new Intl.NumberFormat(LOC[L()], { style: 'currency', currency: moeda || 'EUR', maximumFractionDigits: v % 1 ? 2 : 0 }).format(v); };
   var iso = function (d) { return d.toISOString().slice(0, 10); };
   var addD = function (s, n) { return iso(new Date(Date.parse(s + 'T12:00:00Z') + n * 864e5)); };
 
@@ -131,7 +133,7 @@
     cal.appendChild(meses);
     var sel = dlg.querySelector('.cal-sel');
     sel.innerHTML = '';
-    var fmt = function (s) { return new Intl.DateTimeFormat(L() === 'pt' ? 'pt-PT' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(s + 'T12:00:00Z')); };
+    var fmt = function (s) { return new Intl.DateTimeFormat(LOC[L()], { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(s + 'T12:00:00Z')); };
     sel.appendChild(el('span', null, t.entrada + ': ' + (ent ? fmt(ent) : '—')));
     sel.appendChild(el('span', null, t.saida + ': ' + (sai ? fmt(sai) : '—')));
     if (ent) { var lim = el('button', 'cal-limpar', t.limpar); lim.type = 'button'; lim.addEventListener('click', function () { ent = sai = null; desenharCal(); }); sel.appendChild(lim); }

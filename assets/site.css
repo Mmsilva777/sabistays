@@ -23,7 +23,7 @@ p{margin:0 0 1em}
 .lead{font-size:1.15rem;color:var(--suave);max-width:40em}
 
 /* idioma */
-html[data-lang="pt"] [lang="en"]:not(html),html[data-lang="en"] [lang="pt"]:not(html){display:none!important}
+html[data-lang="pt"] [lang="en"]:not(html),html[data-lang="pt"] [lang="it"]:not(html),html[data-lang="en"] [lang="pt"]:not(html),html[data-lang="en"] [lang="it"]:not(html),html[data-lang="it"] [lang="pt"]:not(html),html[data-lang="it"] [lang="en"]:not(html){display:none!important}
 
 /* cabeçalho */
 .top{position:sticky;top:0;z-index:20;background:rgba(255,253,249,.92);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
@@ -40,7 +40,10 @@ html[data-lang="pt"] [lang="en"]:not(html),html[data-lang="en"] [lang="pt"]:not(
 .langs button{border:0;background:none;font:600 .8rem Inter,sans-serif;padding:6px 11px;cursor:pointer;color:var(--suave)}
 .langs button[aria-pressed="true"]{background:var(--azul);color:#fff}
 @media (max-width:760px){.top nav a.nav-link{display:none}.top nav{gap:12px}}
-@media (max-width:420px){.top .logo img{height:28px}.top nav a.btn.small{padding:8px 12px;font-size:.82rem}}
+.top .logo{flex-shrink:0}
+@media (max-width:420px){.top .wrap{gap:10px}.top nav{gap:8px}}
+@media (max-width:390px){.top nav a.btn.small{display:none}}
+@media (max-width:420px){.top .logo img{height:28px}.langs button,.langs a{padding:6px 8px}.top nav a.btn.small{padding:8px 12px;font-size:.82rem}}
 
 /* botões */
 .btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:.5em;font:600 1rem Inter,sans-serif;padding:14px 24px;border-radius:999px;border:2px solid var(--azul);background:var(--azul);color:#fff;text-decoration:none;cursor:pointer;transition:transform .15s,background .15s}
