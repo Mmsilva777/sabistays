@@ -722,7 +722,14 @@ async function publico(req, res, url) {
 const SITE_HOSTS = new Set((process.env.SITE_HOSTS || "sabistays-sal.com,www.sabistays-sal.com,sabi-stays.com,www.sabi-stays.com,sabi-stays.pt,www.sabi-stays.pt,sabi-stays.cv,www.sabi-stays.cv")
   .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(here, ".."));
-const SITE_PAGINAS = new Set(["/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt"]);
+const SITE_PAGINAS = new Set(["/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt", "/sitemap.xml"]);
+// Verificação do domínio no Google Search Console e no Meta (Facebook) por meta tag, sem mexer no HTML:
+// GOOGLE_SITE_VERIFICATION=<código> e META_DOMAIN_VERIFICATION=<código> no /etc/sabi-chat.env (vários separados por vírgula).
+const escAttr = (v) => v.replace(/[^A-Za-z0-9_\-.=+/]/g, "");
+const SITE_VERIFICACAO = [
+  ...String(process.env.GOOGLE_SITE_VERIFICATION || "").split(",").map((v) => escAttr(v.trim())).filter(Boolean).map((v) => `<meta name="google-site-verification" content="${v}">`),
+  ...String(process.env.META_DOMAIN_VERIFICATION || "").split(",").map((v) => escAttr(v.trim())).filter(Boolean).map((v) => `<meta name="facebook-domain-verification" content="${v}">`),
+].join("\n");
 const SITE_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
 const SITE_MIME = { ...MIME, ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml" };
 const INSCRICOES = path.join(DATA_DIR, "inscricoes.jsonl");
@@ -748,6 +755,7 @@ function servirSite(req, res, url) {
     if (err) return siteNaoEncontrado(res);
     const ext = path.extname(file);
     const cache = ext === ".html" || ext === ".js" || ext === ".css" ? "no-cache" : "public, max-age=604800";
+    if (ext === ".html" && SITE_VERIFICACAO) buf = Buffer.from(buf.toString("utf8").replace("<head>", `<head>\n${SITE_VERIFICACAO}`));
     res.writeHead(200, { ...SITE_HEADERS, "Content-Type": SITE_MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(req.method === "HEAD" ? undefined : buf);
   });
