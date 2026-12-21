@@ -1,5 +1,5 @@
 # ---------- PT: gestão ----------
-page("pt", P_GEST, E_GEST,
+page("pt", "gestao",
  "Gestão de alojamento local na Ilha do Sal (Santa Maria) · Sabi Stays",
  "Gestão completa de alojamento de curta duração na Ilha do Sal, Cabo Verde: anúncio no Airbnb e Booking, preços, hóspedes, limpeza, manutenção e plataforma online para o proprietário.",
  "Gestão de alojamento local na Ilha do Sal",
@@ -34,7 +34,7 @@ page("pt", P_GEST, E_GEST,
   ("Preciso de licença para arrendar a turistas no Sal?", "Sim. Desde o Decreto-Lei 56/2024 o alojamento de curta duração tem de estar registado como Alojamento Complementar. Ajudamos-te com o processo.")])
 
 # ---------- EN: management ----------
-page("en", E_GEST, P_GEST,
+page("en", "gestao",
  "Holiday rental management on Sal, Cape Verde (Santa Maria) · Sabi Stays",
  "Full-service holiday rental management on Sal Island, Cape Verde: Airbnb and Booking listings, pricing, guests, cleaning, maintenance and an online owner platform.",
  "Holiday rental management on Sal Island, Cape Verde",
@@ -69,7 +69,7 @@ page("en", E_GEST, P_GEST,
   ("Do I need a licence to rent to holidaymakers on Sal?", "Yes. Since Decree-Law 56/2024, short-term rentals must be registered as Alojamento Complementar. We help you with the process.")])
 
 # ---------- PT: guia ----------
-page("pt", P_GUIA, E_GUIA,
+page("pt", "guia",
  "Arrendar a tua casa no Sal a turistas: licença, regras e custos (guia 2026) · Sabi Stays",
  "Guia para proprietários na Ilha do Sal: o que exige a lei de alojamento de curta duração em Cabo Verde (Decreto-Lei 56/2024), licença, taxas, contribuição turística, limites e custos.",
  "Arrendar a tua casa no Sal a turistas: o guia para proprietários",
@@ -109,7 +109,7 @@ page("pt", P_GUIA, E_GUIA,
   ("Posso arrendar a casa por mais de 3 meses?", "Como Alojamento Complementar, a estadia máxima é de 90 dias seguidos. Para estadias mais longas aplica-se o arrendamento normal.")])
 
 # ---------- EN: guide ----------
-page("en", E_GUIA, P_GUIA,
+page("en", "guia",
  "Renting out your home on Sal, Cape Verde: licence, rules and costs (2026 guide) · Sabi Stays",
  "A guide for homeowners on Sal Island: what Cape Verde's holiday-let law (Decree-Law 56/2024) requires, licence, fees, tourist tax, limits and costs of renting on Airbnb or Booking.",
  "Renting out your home on Sal: a guide for owners",
@@ -147,3 +147,78 @@ page("en", E_GUIA, P_GUIA,
   ("How much does holiday-let registration cost in Cape Verde?", "15,000 CVE (about €136) for an apartment, 20,000 CVE (about €181) for a house and 5,000 CVE (about €45) for a room."),
   ("How much is the tourist tax on Sal?", "276 CVE (about €2.50) per person over 16, per night, for up to 10 nights per stay."),
   ("Can I rent my home for more than 3 months?", "As Alojamento Complementar, the maximum stay is 90 consecutive days. Longer stays fall under ordinary rental rules.")])
+
+# ---------- IT: gestione ----------
+page("it", "gestao",
+ "Gestione affitti brevi a Sal, Capo Verde (Santa Maria) · Sabi Stays",
+ "Gestione completa di affitti brevi sull'isola di Sal, Capo Verde: annunci su Airbnb e Booking, prezzi, ospiti, pulizie, manutenzione e una piattaforma online per il proprietario.",
+ "Gestione affitti brevi sull'isola di Sal, Capo Verde",
+ "Hai un appartamento o una villa a Santa Maria, Murdeira o Espargos ma vivi in Italia o altrove in Europa? Sabi Stays gestisce la tua casa come affitto breve, dall'annuncio alle pulizie, e tu segui tutto online.",
+ f'''<h2>Cosa facciamo per la tua casa</h2>
+<ul>
+<li><strong>Annuncio e foto:</strong> foto professionali e annunci su Airbnb, Booking.com e sul nostro sito, in italiano, inglese, portoghese e altre lingue.</li>
+<li><strong>Prezzi e calendario:</strong> prezzi adeguati alla stagione e alla domanda (Sal lavora tutto l'anno: gennaio è il mese più forte e settembre il più debole, con meno stagionalità rispetto alle altre isole), un unico calendario sincronizzato tra le piattaforme.</li>
+<li><strong>Ospiti:</strong> risposte rapide, check-in di persona, consegna delle chiavi e un team locale raggiungibile durante il soggiorno.</li>
+<li><strong>Pulizie e biancheria:</strong> pulizie tra un soggiorno e l'altro, biancheria da letto e da bagno pulita, materiali di consumo riforniti.</li>
+<li><strong>Manutenzione:</strong> un controllo dopo ogni check-out, piccole riparazioni e un avviso prima di qualsiasi spesa maggiore.</li>
+<li><strong>Licenza e obblighi:</strong> ti aiutiamo con la registrazione come Alojamento Complementar, la registrazione degli ospiti, il libro dei reclami e la tassa di soggiorno.</li>
+<li><strong>Piattaforma del proprietario:</strong> prenotazioni, entrate, spese e quanto resta a te, su una piattaforma online sempre aggiornata. Blocchi le date in cui vuoi usare la casa.</li>
+</ul>
+<h2>Quanto costa</h2>
+<p>La commissione proposta per il lancio è il <strong>20% delle entrate nette delle prenotazioni</strong>. Le pulizie sono pagate dall'ospite. Nessun canone mensile: guadagniamo solo quando la tua casa guadagna. Puoi <a href="/it/#simulacao">simulare quanto può rendere la tua casa</a> con i dati reali di Santa Maria.</p>
+<h2>Perché Sal funziona per gli affitti brevi</h2>
+<p>Sal è il mercato di affitti brevi più grande di Capo Verde: circa 760 annunci attivi, occupazione media del 53% ed entrate per annuncio cresciute del 15% nell'ultimo anno (AirROI, 12 mesi fino a settembre 2026). L'Italia è uno dei mercati storici dell'isola, e i voli low cost di easyJet e Transavia hanno portato più viaggiatori indipendenti che cercano un appartamento invece del villaggio tutto incluso. La maggior parte degli annunci è ancora gestita a distanza dai proprietari, e una gestione professionale ottiene di solito più occupazione e prezzi migliori.</p>
+<h2>Dove lavoriamo</h2>
+<p>Santa Maria (Vila Verde, Leme Bedje, Tortuga, residence sul mare e in centro), Murdeira, Algodoeiro ed Espargos. Se la tua casa è in un'altra zona di Sal, scrivici.</p>
+<h2>Come iniziamo</h2>
+<ol>
+<li><strong>Parliamo:</strong> una chiamata di 15 minuti per conoscere la casa e i tuoi obiettivi.</li>
+<li><strong>Prepariamo:</strong> visitiamo l'immobile, suggeriamo miglioramenti, facciamo le foto e ci occupiamo della licenza.</li>
+<li><strong>Gestiamo:</strong> prenotazioni, ospiti, pulizie e manutenzione.</li>
+<li><strong>Ricevi:</strong> il reddito, con tutto visibile sulla piattaforma online.</li>
+</ol>
+<p>Vuoi prima conoscere le regole? Leggi la nostra <a href="{I_GUIA}">guida per affittare la tua casa a Sal</a>.</p>''',
+ [("Quanto costa la gestione di Sabi Stays?", "La commissione proposta per il lancio è il 20% delle entrate nette delle prenotazioni, senza canone mensile. Le pulizie sono pagate dall'ospite."),
+  ("Posso continuare a usare la mia casa?", "Sì. Blocchi le date sul calendario e la casa resta libera per te o per la tua famiglia."),
+  ("Come so cosa succede nella mia casa?", "Hai accesso a una piattaforma online sempre aggiornata, con prenotazioni, entrate, spese e quanto resta a te."),
+  ("Serve una licenza per affittare ai turisti a Sal?", "Sì. Dal Decreto-Legge 56/2024 gli affitti brevi devono essere registrati come Alojamento Complementar. Ti aiutiamo con la pratica.")])
+
+# ---------- IT: guida ----------
+page("it", "guia",
+ "Affittare la tua casa a Sal, Capo Verde: licenza, regole e costi (guida 2026) · Sabi Stays",
+ "Guida per i proprietari sull'isola di Sal: cosa chiede la legge capoverdiana sugli affitti brevi (Decreto-Legge 56/2024), licenza, costi di registrazione, tassa di soggiorno, limiti e spese per affittare su Airbnb o Booking.",
+ "Affittare la tua casa a Sal: la guida per i proprietari",
+ "A Capo Verde l'affitto breve ai turisti si chiama Alojamento Complementar (AC) ed è regolato dal Decreto-Legge n. 56/2024 del 13 novembre. Ecco in sintesi cosa chiede la legge a chi vuole mettere la propria casa di Sal su Airbnb o Booking.com.",
+ f'''<h2>1. Registrazione e licenza</h2>
+<ul>
+<li><strong>Registrazione online</strong> sulla piattaforma dell'Autorità Centrale del Turismo (Autoridade Central do Turismo), con il pagamento di una tassa. Il numero di registrazione vale come licenza provvisoria.</li>
+<li><strong>Sopralluogo</strong> dell'immobile entro 60 giorni dalla registrazione.</li>
+<li><strong>Licenza definitiva</strong> automatica 6 mesi dopo quella provvisoria, valida 3 anni e rinnovabile.</li>
+<li><strong>Costo della registrazione:</strong> 15.000 CVE (circa 136 €) per un appartamento, 20.000 CVE (circa 181 €) per una casa o villa, 5.000 CVE (circa 45 €) per una camera.</li>
+</ul>
+<h2>2. Cosa cambia nell'annuncio</h2>
+<p>L'annuncio su Airbnb, Booking.com o qualsiasi altro sito deve riportare la sigla <strong>AC</strong> e il numero di licenza.</p>
+<h2>3. Obblighi verso gli ospiti</h2>
+<ul>
+<li>Registrazione degli ospiti, con la scheda di alloggio per gli stranieri.</li>
+<li>Libro dei reclami a disposizione.</li>
+<li>Assicurazione di responsabilità civile.</li>
+<li><strong>Tassa di soggiorno:</strong> 276 CVE (circa 2,50 €) a persona sopra i 16 anni, a notte, fino a 10 notti. Si incassa dall'ospite e si versa allo Stato.</li>
+</ul>
+<h2>4. Limiti da conoscere</h2>
+<ul>
+<li>Soggiorno massimo di 90 giorni consecutivi per ospite.</li>
+<li>Fino a 10 ospiti in un appartamento e 20 in una casa.</li>
+<li>Nello stesso edificio un proprietario non può avere più di 10 appartamenti in AC, e l'AC non può occupare più di metà dell'edificio senza l'approvazione del condominio.</li>
+<li>Il Governo può fissare quote di AC per isola o comune.</li>
+<li>Le multe sono pesanti e possono portare alla sospensione o alla revoca della licenza.</li>
+</ul>
+<h2>5. E se la casa è gestita da una società?</h2>
+<p>La legge consente a una società di gestione di gestire l'affitto per conto del proprietario, con un contratto scritto. La società di gestione ha bisogno di una propria autorizzazione dell'Autorità Centrale del Turismo e risponde insieme al proprietario del rispetto delle regole. Per questo conviene scegliere una gestione che si occupi anche della parte legale, non solo delle chiavi.</p>
+<h2>6. Quanto può rendere e quanto costa</h2>
+<p>A Sal un annuncio medio è occupato circa il 53% dell'anno (AirROI, 12 mesi fino a settembre 2026). Dalle entrate vanno tolte le commissioni delle piattaforme, la gestione, le spese della casa (acqua, luce, internet, condominio) e le imposte sul reddito, che dipendono dalla tua situazione fiscale, anche in Italia: verifica con un commercialista. Usa la nostra <a href="/it/#simulacao">simulazione</a> per farti un'idea con i dati di Santa Maria.</p>
+<p>Se preferisci non occupartene da solo, scopri come funziona la <a href="{I_GEST}">gestione affitti brevi di Sabi Stays a Sal</a>.</p>''',
+ [("Serve una licenza per mettere la mia casa di Sal su Airbnb?", "Sì. Gli affitti brevi devono essere registrati come Alojamento Complementar presso l'Autorità Centrale del Turismo, e l'annuncio deve riportare la sigla AC e il numero di licenza."),
+  ("Quanto costa la registrazione di un affitto breve a Capo Verde?", "15.000 CVE (circa 136 €) per un appartamento, 20.000 CVE (circa 181 €) per una casa e 5.000 CVE (circa 45 €) per una camera."),
+  ("Quanto è la tassa di soggiorno a Sal?", "276 CVE (circa 2,50 €) a persona sopra i 16 anni, a notte, fino a 10 notti per soggiorno."),
+  ("Posso affittare la casa per più di 3 mesi?", "Come Alojamento Complementar il soggiorno massimo è di 90 giorni consecutivi. Per soggiorni più lunghi valgono le regole dell'affitto ordinario.")])

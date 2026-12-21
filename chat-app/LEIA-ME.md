@@ -164,6 +164,13 @@ Para ligar os domínios (uma vez):
 2. No DNS de `sabistays-sal.com` (Squarespace → Domains → DNS): apagar os registos A da Squarespace em `@` e o `www`, e criar `A @ → IP do VPS` e `A www → IP do VPS` (ou `CNAME www → sabistays-sal.com`). Não mexer no registo `chat`.
 3. No DNS de `sabi-stays.com` (Nominus): `A @` e `A www` para o IP do VPS. Não mexer nos registos MX/TXT do email.
 
+## Visitas do site (sem cookies)
+
+O servidor conta as páginas do site vistas por pessoas (os robôs de pesquisa não contam) em `visitas.jsonl`, na pasta de dados: data, página, de onde veio (Google, Facebook, `utm_source` da campanha…), telemóvel ou computador e a língua do navegador. Não guarda IPs nem usa cookies; para contar visitantes diferentes num dia usa um código que muda todos os dias.
+
+- Todos os dias por volta das 9h (Lisboa) aparece no canal dos sócios o resumo do dia anterior e dos últimos 7 dias. `VISITAS_RESUMO=0` no `/etc/sabi-chat.env` desliga.
+- Sócios: `/api/visitas?dias=30` (resumo) e `/api/visitas.csv` (todas as visitas, para o Excel).
+
 ## Entrada única a partir do portal (Sabi Stays Ops)
 
 O portal pode abrir o chat dentro da sua página, já com sessão iniciada, sem pedir outro login.
