@@ -722,7 +722,31 @@ async function publico(req, res, url) {
 const SITE_HOSTS = new Set((process.env.SITE_HOSTS || "sabistays-sal.com,www.sabistays-sal.com,sabi-stays.com,www.sabi-stays.com,sabi-stays.pt,www.sabi-stays.pt,sabi-stays.cv,www.sabi-stays.cv")
   .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(here, ".."));
-const SITE_PAGINAS = new Set(["/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt", "/sitemap.xml"]);
+const SITE_PAGINAS = new Set([
+  "/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt", "/sitemap.xml",
+  // páginas para quem pesquisa no Google (proprietários), em português e em inglês
+  "/gestao-alojamento-ilha-do-sal.html", "/guia-arrendar-casa-ilha-do-sal.html",
+  "/en/holiday-rental-management-sal.html", "/en/guide-renting-out-your-home-in-sal.html",
+]);
+// /en/ é a página inicial em inglês: o mesmo index.html, com o inglês visível e o cabeçalho (título, descrição) em inglês.
+const SITE_EN = [
+  ['<html lang="pt" data-lang="pt"', '<html lang="en" data-lang="en"'],
+  [/<title>[^<]*<\/title>/, "<title>Sabi Stays · Holiday rental management on Sal Island, Cape Verde</title>"],
+  [/<meta name="description" content="[^"]*">/, '<meta name="description" content="Sabi Stays manages short-term rentals on Sal Island, Cape Verde: listing, bookings, guests, cleaning and maintenance, with an always up-to-date owner platform. Join the pre-launch list.">'],
+  [/<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="Sabi Stays · Your home on Sal, earning while you\'re away">'],
+  [/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="Holiday rental management on Sal Island, Cape Verde. Pre-launch: list your home.">'],
+  ['<meta property="og:url" content="https://sabi-stays.com/">', '<meta property="og:url" content="https://sabi-stays.com/en/">'],
+  ['<meta property="og:locale" content="pt_PT">\n<meta property="og:locale:alternate" content="en_GB">', '<meta property="og:locale" content="en_GB">\n<meta property="og:locale:alternate" content="pt_PT">'],
+  ['<link rel="canonical" href="https://sabi-stays.com/">', '<link rel="canonical" href="https://sabi-stays.com/en/">'],
+];
+function paginaInicialEmIngles(html) {
+  for (const [de, para] of SITE_EN) {
+    const antes = html;
+    html = html.replace(de, para);
+    if (html === antes) console.warn("Site /en/: não encontrei no index.html:", String(de).slice(0, 60));
+  }
+  return html;
+}
 // Verificação do domínio no Google Search Console e no Meta (Facebook) por meta tag, sem mexer no HTML:
 // GOOGLE_SITE_VERIFICATION=<código> e META_DOMAIN_VERIFICATION=<código> no /etc/sabi-chat.env (vários separados por vírgula).
 const escAttr = (v) => v.replace(/[^A-Za-z0-9_\-.=+/]/g, "");
@@ -747,7 +771,12 @@ function servirSite(req, res, url) {
     return res.end();
   }
   let p = decodeURIComponent(url.pathname);
-  if (p === "/") p = "/index.html";
+  if (p === "/en" || p === "/en/index.html") {
+    res.writeHead(301, { ...SITE_HEADERS, Location: `/en/${url.search}`, "Cache-Control": "public, max-age=3600" });
+    return res.end();
+  }
+  const emIngles = p === "/en/";
+  if (p === "/" || emIngles) p = "/index.html";
   if (!SITE_PAGINAS.has(p) && !p.startsWith("/assets/")) return siteNaoEncontrado(res);
   const file = path.normalize(path.join(SITE_DIR, p));
   if (!file.startsWith(SITE_DIR + path.sep) || file.includes(`${path.sep}.`)) return siteNaoEncontrado(res);
@@ -755,6 +784,7 @@ function servirSite(req, res, url) {
     if (err) return siteNaoEncontrado(res);
     const ext = path.extname(file);
     const cache = ext === ".html" || ext === ".js" || ext === ".css" ? "no-cache" : "public, max-age=604800";
+    if (emIngles) buf = Buffer.from(paginaInicialEmIngles(buf.toString("utf8")));
     if (ext === ".html" && SITE_VERIFICACAO) buf = Buffer.from(buf.toString("utf8").replace("<head>", `<head>\n${SITE_VERIFICACAO}`));
     res.writeHead(200, { ...SITE_HEADERS, "Content-Type": SITE_MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(req.method === "HEAD" ? undefined : buf);
