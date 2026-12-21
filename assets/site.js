@@ -1,11 +1,28 @@
 (function () {
   var root = document.documentElement;
 
-  // Idioma: ?lang=en > escolha guardada > idioma do navegador
+  // Idioma: a página inicial tem duas moradas, / (português) e /en/ (inglês), para o Google mostrar cada uma
+  // a quem pesquisa nessa língua. Em / mandamos para /en/ quem pediu inglês (?lang=en ou escolha guardada)
+  // ou, na primeira visita, quem tem o navegador noutra língua (menos os robôs de pesquisa).
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var q = new URLSearchParams(location.search);
-  var lang = q.get('lang') || store('sabi-lang') || ((navigator.language || 'pt').slice(0, 2) === 'pt' ? 'pt' : 'en');
-  if (lang !== 'pt' && lang !== 'en') lang = 'pt';
+  var lang = root.getAttribute('data-lang') === 'en' ? 'en' : 'pt';
+  var inicio = root.getAttribute('data-pagina') === 'inicio';
+  function moradaNoutraLingua(l) {
+    var p = new URLSearchParams(location.search); p.delete('lang');
+    var qs = p.toString();
+    return (l === 'en' ? '/en/' : '/') + (qs ? '?' + qs : '') + location.hash;
+  }
+  if (inicio) {
+    var pedido = q.get('lang') || store('sabi-lang');
+    var robo = /bot|crawl|spider|slurp|facebookexternalhit|preview/i.test(navigator.userAgent);
+    if (!pedido && !robo && (navigator.language || 'pt').slice(0, 2) !== 'pt') pedido = 'en';
+    if ((pedido === 'pt' || pedido === 'en') && pedido !== lang) {
+      if (q.get('lang')) store('sabi-lang', pedido);
+      location.replace(moradaNoutraLingua(pedido));
+      return;
+    }
+  }
 
   function setLang(l) {
     lang = l;
@@ -16,11 +33,15 @@
     });
     document.querySelectorAll('option[data-' + l + ']').forEach(function (o) { o.textContent = o.getAttribute('data-' + l); });
     document.querySelectorAll('input[name="idioma"]').forEach(function (i) { i.value = l; });
-    store('sabi-lang', l);
     sim();
   }
   document.querySelectorAll('[data-set-lang]').forEach(function (b) {
-    b.addEventListener('click', function () { setLang(b.getAttribute('data-set-lang')); });
+    b.addEventListener('click', function () {
+      var l = b.getAttribute('data-set-lang');
+      store('sabi-lang', l);
+      if (inicio && l !== lang) { location.href = moradaNoutraLingua(l); return; }
+      setLang(l);
+    });
   });
 
   // Origem da visita (para saber que post ou anúncio trouxe cada inscrição)

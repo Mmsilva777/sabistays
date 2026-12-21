@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://sabi-stays.com/</loc><lastmod>2026-12-21</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://sabi-stays.com/</loc><lastmod>2026-12-21</lastmod><changefreq>weekly</changefreq><priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/"/></url>
+  <url><loc>https://sabi-stays.com/en/</loc><lastmod>2026-12-21</lastmod><changefreq>weekly</changefreq><priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/"/></url>
+  <url><loc>https://sabi-stays.com/gestao-alojamento-ilha-do-sal.html</loc><lastmod>2026-12-21</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/gestao-alojamento-ilha-do-sal.html"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/holiday-rental-management-sal.html"/></url>
+  <url><loc>https://sabi-stays.com/en/holiday-rental-management-sal.html</loc><lastmod>2026-12-21</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/gestao-alojamento-ilha-do-sal.html"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/holiday-rental-management-sal.html"/></url>
+  <url><loc>https://sabi-stays.com/guia-arrendar-casa-ilha-do-sal.html</loc><lastmod>2026-12-21</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/guia-arrendar-casa-ilha-do-sal.html"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/guide-renting-out-your-home-in-sal.html"/></url>
+  <url><loc>https://sabi-stays.com/en/guide-renting-out-your-home-in-sal.html</loc><lastmod>2026-12-21</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://sabi-stays.com/guia-arrendar-casa-ilha-do-sal.html"/><xhtml:link rel="alternate" hreflang="en" href="https://sabi-stays.com/en/guide-renting-out-your-home-in-sal.html"/></url>
   <url><loc>https://sabi-stays.com/privacidade.html</loc><lastmod>2026-12-21</lastmod><changefreq>yearly</changefreq><priority>0.2</priority></url>
 </urlset>
