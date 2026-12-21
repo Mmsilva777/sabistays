@@ -163,3 +163,20 @@ Para ligar os domínios (uma vez):
 1. No servidor, como root: `bash /opt/sabistays/chat-app/deploy/ligar-site.sh` (acrescenta o bloco ao Caddyfile do guesttv, com cópia, valida e recarrega).
 2. No DNS de `sabistays-sal.com` (Squarespace → Domains → DNS): apagar os registos A da Squarespace em `@` e o `www`, e criar `A @ → IP do VPS` e `A www → IP do VPS` (ou `CNAME www → sabistays-sal.com`). Não mexer no registo `chat`.
 3. No DNS de `sabi-stays.com` (Nominus): `A @` e `A www` para o IP do VPS. Não mexer nos registos MX/TXT do email.
+
+## Visitas do site (sem cookies)
+
+O servidor conta as páginas do site vistas por pessoas (os robôs de pesquisa não contam) em `visitas.jsonl`, na pasta de dados: data, página, de onde veio (Google, Facebook, `utm_source` da campanha…), telemóvel ou computador e a língua do navegador. Não guarda IPs nem usa cookies; para contar visitantes diferentes num dia usa um código que muda todos os dias.
+
+- Todos os dias por volta das 9h (Lisboa) aparece no canal dos sócios o resumo do dia anterior e dos últimos 7 dias. `VISITAS_RESUMO=0` no `/etc/sabi-chat.env` desliga.
+- Sócios: `/api/visitas?dias=30` (resumo) e `/api/visitas.csv` (todas as visitas, para o Excel).
+
+## Entrada única a partir do portal (Sabi Stays Ops)
+
+O portal pode abrir o chat dentro da sua página, já com sessão iniciada, sem pedir outro login.
+
+1. Gerar um segredo (`openssl rand -hex 32`) e pô-lo nos dois lados: no chat, `PORTAL_SSO_SECRET=` e `PORTAL_ORIGEM=https://portal.sabi-stays.com` em `/etc/sabi-chat.env`; no portal, `CHAT_SSO_SECRET=` (o mesmo valor) e `CHAT_URL=` com o endereço do chat. Depois, `systemctl restart sabi-chat`.
+2. Ligar cada pessoa à sua conta do portal: `sabi-chat ligar-portal "Marco" email@usado-no-portal`.
+3. O portal gera um bilhete `v1.<payload>.<assinatura>` (ver `lib/sso.mjs`), válido no máximo 2 minutos e só uma vez, e abre `<chat>/sso?t=<bilhete>` num iframe.
+
+O portal e o chat têm de estar no mesmo domínio (ex.: `portal.sabi-stays.com` e `chat.sabi-stays.com`), senão o navegador não guarda a sessão dentro do iframe. Sem `PORTAL_SSO_SECRET`, nada disto fica ativo e o chat não pode ser mostrado dentro de outras páginas.

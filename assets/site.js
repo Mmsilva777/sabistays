@@ -6,18 +6,20 @@
   // ou, na primeira visita, quem tem o navegador noutra língua (menos os robôs de pesquisa).
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   var q = new URLSearchParams(location.search);
-  var lang = root.getAttribute('data-lang') === 'en' ? 'en' : 'pt';
+  var LINGUAS = ['pt', 'en', 'it'];
+  var lang = LINGUAS.indexOf(root.getAttribute('data-lang')) > 0 ? root.getAttribute('data-lang') : 'pt';
   var inicio = root.getAttribute('data-pagina') === 'inicio';
   function moradaNoutraLingua(l) {
     var p = new URLSearchParams(location.search); p.delete('lang');
     var qs = p.toString();
-    return (l === 'en' ? '/en/' : '/') + (qs ? '?' + qs : '') + location.hash;
+    return (l === 'pt' ? '/' : '/' + l + '/') + (qs ? '?' + qs : '') + location.hash;
   }
-  if (inicio) {
+  if (inicio && lang === 'pt') {
     var pedido = q.get('lang') || store('sabi-lang');
     var robo = /bot|crawl|spider|slurp|facebookexternalhit|preview/i.test(navigator.userAgent);
-    if (!pedido && !robo && (navigator.language || 'pt').slice(0, 2) !== 'pt') pedido = 'en';
-    if ((pedido === 'pt' || pedido === 'en') && pedido !== lang) {
+    var nav = (navigator.language || 'pt').slice(0, 2);
+    if (!pedido && !robo && nav !== 'pt') pedido = nav === 'it' ? 'it' : 'en';
+    if (LINGUAS.indexOf(pedido) >= 0 && pedido !== lang) {
       if (q.get('lang')) store('sabi-lang', pedido);
       location.replace(moradaNoutraLingua(pedido));
       return;
@@ -27,7 +29,7 @@
   function setLang(l) {
     lang = l;
     root.setAttribute('data-lang', l);
-    root.setAttribute('lang', l === 'pt' ? 'pt' : 'en');
+    root.setAttribute('lang', l);
     document.querySelectorAll('[data-set-lang]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-set-lang') === l ? 'true' : 'false');
     });
@@ -62,7 +64,7 @@
   var PLATAFORMA = 0.03, SABI = 0.20;
   var $ = function (id) { return document.getElementById(id); };
   function eur(n) {
-    return Math.round(n).toLocaleString(lang === 'pt' ? 'pt-PT' : 'en-GB').replace(/,/g, lang === 'pt' ? ' ' : ',') + ' €';
+    return Math.round(n).toLocaleString({ pt: 'pt-PT', en: 'en-GB', it: 'it-IT' }[lang]).replace(/,/g, lang === 'pt' ? ' ' : ',') + ' €';
   }
   function sim() {
     if (!$('preco')) return;
@@ -86,7 +88,10 @@
           okH: 'Obrigado! Estás na lista.', okHt: 'Avisamos-te por email quando as primeiras casas abrirem.', prev: '(Pré-visualização: nada foi enviado.)' },
     en: { falta: 'Please fill in the missing fields and accept the privacy policy.', enviar: 'Sending…', erro: "Couldn't send. Please try again or email info@sabi-stays.com.",
           okP: "Thank you! Your home is on the list.", okPt: "We'll be in touch in the coming weeks for a 15-minute call.",
-          okH: "Thank you! You're on the list.", okHt: "We'll email you when the first homes open.", prev: '(Preview: nothing was sent.)' }
+          okH: "Thank you! You're on the list.", okHt: "We'll email you when the first homes open.", prev: '(Preview: nothing was sent.)' },
+    it: { falta: "Compila i campi mancanti e accetta l'informativa sulla privacy.", enviar: 'Invio…', erro: 'Invio non riuscito. Riprova o scrivi a info@sabi-stays.com.',
+          okP: 'Grazie! La tua casa è in lista.', okPt: 'Ti contatteremo nelle prossime settimane per una chiamata di 15 minuti.',
+          okH: 'Grazie! Sei in lista.', okHt: 'Ti scriveremo quando apriranno le prime case.', prev: '(Anteprima: non è stato inviato nulla.)' }
   };
   // No ar: o servidor da Sabi Stays guarda as inscrições e avisa os sócios no chat.
   var aoVivo = /(^|\.)sabistays-sal\.com$|(^|\.)sabi-stays\.(com|pt|cv)$/.test(location.hostname);

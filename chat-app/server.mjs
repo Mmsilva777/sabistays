@@ -14,6 +14,8 @@ import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA, NOME_RECORRENCIA } 
 import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
 import { Hostaway } from "./lib/hostaway.mjs";
+import { Visitas, diaDe, horaEm, textoResumo } from "./lib/visitas.mjs";
+import { PortalSso } from "./lib/sso.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -99,11 +101,16 @@ const MEDIA_MIME = {
   ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8",
 };
 
+// Entrada única a partir do portal (PORTAL_ORIGEM + PORTAL_SSO_SECRET); ver lib/sso.mjs.
+const portalSso = new PortalSso({ segredo: process.env.PORTAL_SSO_SECRET, origem: process.env.PORTAL_ORIGEM });
+const PORTAL_PODE_EMBUTIR = portalSso.ativo && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(portalSso.origem);
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  // Só o portal Sabi Stays pode mostrar o chat dentro da sua página (X-Frame-Options não aceita listas, por isso sai nesse caso).
+  ...(PORTAL_PODE_EMBUTIR ? {} : { "X-Frame-Options": "DENY" }),
+  "Content-Security-Policy": `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors ${PORTAL_PODE_EMBUTIR ? `'self' ${portalSso.origem}` : "'none'"}; base-uri 'none'; form-action 'self'`,
 };
 
 function send(res, status, body, headers = {}) {
@@ -727,23 +734,43 @@ const SITE_PAGINAS = new Set([
   // páginas para quem pesquisa no Google (proprietários), em português e em inglês
   "/gestao-alojamento-ilha-do-sal.html", "/guia-arrendar-casa-ilha-do-sal.html",
   "/en/holiday-rental-management-sal.html", "/en/guide-renting-out-your-home-in-sal.html",
+  "/it/gestione-affitti-brevi-sal.html", "/it/guida-affittare-casa-sal.html",
 ]);
-// /en/ é a página inicial em inglês: o mesmo index.html, com o inglês visível e o cabeçalho (título, descrição) em inglês.
-const SITE_EN = [
-  ['<html lang="pt" data-lang="pt"', '<html lang="en" data-lang="en"'],
-  [/<title>[^<]*<\/title>/, "<title>Sabi Stays · Holiday rental management on Sal Island, Cape Verde</title>"],
-  [/<meta name="description" content="[^"]*">/, '<meta name="description" content="Sabi Stays manages short-term rentals on Sal Island, Cape Verde: listing, bookings, guests, cleaning and maintenance, with an always up-to-date owner platform. Join the pre-launch list.">'],
-  [/<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="Sabi Stays · Your home on Sal, earning while you\'re away">'],
-  [/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="Holiday rental management on Sal Island, Cape Verde. Pre-launch: list your home.">'],
-  ['<meta property="og:url" content="https://sabi-stays.com/">', '<meta property="og:url" content="https://sabi-stays.com/en/">'],
-  ['<meta property="og:locale" content="pt_PT">\n<meta property="og:locale:alternate" content="en_GB">', '<meta property="og:locale" content="en_GB">\n<meta property="og:locale:alternate" content="pt_PT">'],
-  ['<link rel="canonical" href="https://sabi-stays.com/">', '<link rel="canonical" href="https://sabi-stays.com/en/">'],
-];
-function paginaInicialEmIngles(html) {
-  for (const [de, para] of SITE_EN) {
+// /en/ e /it/ são a página inicial em inglês e em italiano: o mesmo index.html, com essa língua visível
+// e o cabeçalho (título, descrição, canonical) traduzido.
+const SITE_LINGUAS = {
+  en: {
+    locale: "en_GB",
+    title: "Sabi Stays · Holiday rental management on Sal Island, Cape Verde",
+    description: "Sabi Stays manages short-term rentals on Sal Island, Cape Verde: listing, bookings, guests, cleaning and maintenance, with an always up-to-date owner platform. Join the pre-launch list.",
+    ogTitle: "Sabi Stays · Your home on Sal, earning while you're away",
+    ogDescription: "Holiday rental management on Sal Island, Cape Verde. Pre-launch: list your home.",
+  },
+  it: {
+    locale: "it_IT",
+    title: "Sabi Stays · Gestione affitti brevi sull'isola di Sal, Capo Verde",
+    description: "Sabi Stays gestisce affitti brevi sull'isola di Sal, Capo Verde: annuncio, prenotazioni, ospiti, pulizie e manutenzione, con una piattaforma online sempre aggiornata per il proprietario. Iscriviti alla lista di pre-lancio.",
+    ogTitle: "Sabi Stays · La tua casa a Sal rende mentre sei lontano",
+    ogDescription: "Gestione affitti brevi sull'isola di Sal, Capo Verde. Pre-lancio: iscrivi la tua casa.",
+  },
+};
+const escHtml = (v) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+function paginaInicialNaLingua(html, l) {
+  const t = SITE_LINGUAS[l];
+  const trocas = [
+    ['<html lang="pt" data-lang="pt"', `<html lang="${l}" data-lang="${l}"`],
+    [/<title>[^<]*<\/title>/, `<title>${escHtml(t.title)}</title>`],
+    [/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escHtml(t.description)}">`],
+    [/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${escHtml(t.ogTitle)}">`],
+    [/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${escHtml(t.ogDescription)}">`],
+    ['<meta property="og:url" content="https://sabi-stays.com/">', `<meta property="og:url" content="https://sabi-stays.com/${l}/">`],
+    ['<meta property="og:locale" content="pt_PT">\n<meta property="og:locale:alternate" content="en_GB">', `<meta property="og:locale" content="${t.locale}">\n<meta property="og:locale:alternate" content="pt_PT">`],
+    ['<link rel="canonical" href="https://sabi-stays.com/">', `<link rel="canonical" href="https://sabi-stays.com/${l}/">`],
+  ];
+  for (const [de, para] of trocas) {
     const antes = html;
-    html = html.replace(de, para);
-    if (html === antes) console.warn("Site /en/: não encontrei no index.html:", String(de).slice(0, 60));
+    html = html.replace(de, () => para);
+    if (html === antes) console.warn(`Site /${l}/: não encontrei no index.html:`, String(de).slice(0, 60));
   }
   return html;
 }
@@ -757,6 +784,23 @@ const SITE_VERIFICACAO = [
 const SITE_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
 const SITE_MIME = { ...MIME, ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml" };
 const INSCRICOES = path.join(DATA_DIR, "inscricoes.jsonl");
+const visitas = new Visitas(path.join(DATA_DIR, "visitas.jsonl"), { hostsDoSite: SITE_HOSTS });
+// Resumo das visitas de ontem no canal dos sócios, todos os dias por volta das 9h (Lisboa). VISITAS_RESUMO=0 desliga.
+const VISITAS_ULTIMO = path.join(DATA_DIR, "visitas-resumo-enviado.txt");
+function resumoDiarioVisitas() {
+  if (process.env.VISITAS_RESUMO === "0" || horaEm() < 9) return;
+  const ontem = diaDe(new Date(Date.now() - 24 * 3600_000));
+  let ultimo = "";
+  try { ultimo = fs.readFileSync(VISITAS_ULTIMO, "utf8").trim(); } catch {}
+  if (ultimo >= ontem) return;
+  fs.writeFileSync(VISITAS_ULTIMO, ontem);
+  const semana = visitas.resumo(diaDe(new Date(Date.now() - 7 * 24 * 3600_000)), ontem);
+  const texto = textoResumo(visitas.resumo(ontem), semana);
+  const msg = store.addMessage({ authorId: null, authorName: "Site", kind: "sistema", text: texto, soSocios: true, canal: "socios" });
+  broadcast("mensagem", msg, (m) => podeVer(m, msg));
+}
+setTimeout(resumoDiarioVisitas, 60_000).unref();
+setInterval(resumoDiarioVisitas, 15 * 60_000).unref();
 
 function hostDe(req) {
   return String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
@@ -771,12 +815,13 @@ function servirSite(req, res, url) {
     return res.end();
   }
   let p = decodeURIComponent(url.pathname);
-  if (p === "/en" || p === "/en/index.html") {
-    res.writeHead(301, { ...SITE_HEADERS, Location: `/en/${url.search}`, "Cache-Control": "public, max-age=3600" });
+  const m = p.match(/^\/(en|it)(\/index\.html)?$/);
+  if (m) {
+    res.writeHead(301, { ...SITE_HEADERS, Location: `/${m[1]}/${url.search}`, "Cache-Control": "public, max-age=3600" });
     return res.end();
   }
-  const emIngles = p === "/en/";
-  if (p === "/" || emIngles) p = "/index.html";
+  const lingua = (p.match(/^\/(en|it)\/$/) || [])[1];
+  if (p === "/" || lingua) p = "/index.html";
   if (!SITE_PAGINAS.has(p) && !p.startsWith("/assets/")) return siteNaoEncontrado(res);
   const file = path.normalize(path.join(SITE_DIR, p));
   if (!file.startsWith(SITE_DIR + path.sep) || file.includes(`${path.sep}.`)) return siteNaoEncontrado(res);
@@ -784,7 +829,8 @@ function servirSite(req, res, url) {
     if (err) return siteNaoEncontrado(res);
     const ext = path.extname(file);
     const cache = ext === ".html" || ext === ".js" || ext === ".css" ? "no-cache" : "public, max-age=604800";
-    if (emIngles) buf = Buffer.from(paginaInicialEmIngles(buf.toString("utf8")));
+    if (lingua) buf = Buffer.from(paginaInicialNaLingua(buf.toString("utf8"), lingua));
+    if (ext === ".html" && req.method === "GET") visitas.registar(req, url, lingua ? `/${lingua}/` : url.pathname === "/index.html" ? "/" : url.pathname, ipDe(req));
     if (ext === ".html" && SITE_VERIFICACAO) buf = Buffer.from(buf.toString("utf8").replace("<head>", `<head>\n${SITE_VERIFICACAO}`));
     res.writeHead(200, { ...SITE_HEADERS, "Content-Type": SITE_MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(req.method === "HEAD" ? undefined : buf);
@@ -895,6 +941,25 @@ function servirFicheiro(req, res, file, tipo, nome, inline) {
   }
   res.writeHead(200, { ...headers, "Content-Length": stat.size });
   fs.createReadStream(file).pipe(res);
+}
+
+// ---------- entrada pelo portal ----------
+
+function entrarPeloPortal(req, res, url) {
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
+  if (!portalSso.ativo) return send(res, 404, "não encontrado");
+  if (rateLimited(`sso:${ip}`, 30, 15 * 60_000)) return send(res, 429, "demasiadas tentativas; espera 15 minutos");
+  const email = portalSso.verificar(url.searchParams.get("t"));
+  if (!email) return send(res, 401, "O link do portal expirou ou não é válido. Volta a abrir o chat a partir do portal.");
+  const m = store.findByPortal(email);
+  if (!m || !m.active || (m.expiresAt && new Date(m.expiresAt) < new Date())) {
+    return send(res, 403, "A tua conta do portal ainda não está ligada ao chat. Pede a um sócio para a ligar.");
+  }
+  const token = store.novaSessao(m.id, { aparelho: `portal · ${String(req.headers["user-agent"] || "")}` });
+  store.marcarPresenca(m.id, { entrada: true });
+  const maxAge = m.expiresAt ? Math.max(60, Math.floor((new Date(m.expiresAt) - Date.now()) / 1000)) : 60 * 60 * 24 * 365;
+  const cookie = `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+  return send(res, 302, "", { "Set-Cookie": cookie, Location: "/" });
 }
 
 // ---------- rotas ----------
@@ -1160,6 +1225,13 @@ async function api(req, res, url) {
   }
 
   // ----- despesas da empresa (só sócios) -----
+  if (p === "/api/visitas" && method === "GET" && me.role === "socio") {
+    const dias = Math.min(Math.max(Number(url.searchParams.get("dias")) || 30, 1), 400);
+    return send(res, 200, visitas.resumo(diaDe(new Date(Date.now() - (dias - 1) * 24 * 3600_000)), diaDe()));
+  }
+  if (p === "/api/visitas.csv" && method === "GET" && me.role === "socio") {
+    return send(res, 200, visitas.csv(), { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="sabi-visitas-${new Date().toISOString().slice(0, 10)}.csv"` });
+  }
   if (p === "/api/inscricoes.csv" && method === "GET" && me.role === "socio") {
     return send(res, 200, csvInscricoes(), { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="sabi-inscricoes-${new Date().toISOString().slice(0, 10)}.csv"` });
   }
@@ -1259,6 +1331,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
       return servirSite(req, res, url);
     }
+    if (url.pathname === "/sso" && req.method === "GET") return entrarPeloPortal(req, res, url);
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
     return serveStatic(req, res, url);
