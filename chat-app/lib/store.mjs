@@ -213,6 +213,23 @@ export class Store {
     }
   }
 
+  /** Liga um membro a um utilizador do portal Sabi Stays Ops (pelo email), para a entrada única. */
+  ligarPortal(id, email) {
+    const m = this.getMember(id);
+    if (!m) throw new Error("membro não encontrado");
+    const e = String(email || "").trim().toLowerCase();
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error("email inválido");
+    if (e && this.members.some((x) => x.id !== id && x.portal === e)) throw new Error("esse email do portal já está ligado a outro membro");
+    if (e) m.portal = e; else delete m.portal;
+    this.saveMembers();
+    return m;
+  }
+
+  findByPortal(email) {
+    const e = String(email || "").trim().toLowerCase();
+    return e ? this.members.find((x) => x.portal === e) || null : null;
+  }
+
   getMember(id) {
     return this.members.find((x) => x.id === id) || null;
   }
