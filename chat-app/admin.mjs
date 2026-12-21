@@ -8,6 +8,8 @@
 //   node admin.mjs novo-link <id>          gera um link novo (o antigo deixa de funcionar)
 //   node admin.mjs nova-senha <nome|id> [utilizador]
 //                                          cria uma palavra-passe aleatória para entrar sem o link
+//   node admin.mjs ligar-portal <nome|id> <email>
+//                                          liga o membro à conta dele no portal Sabi Stays Ops (entrada única); sem email desliga
 //   node admin.mjs desativar <id>          retira o acesso
 //   node admin.mjs ativar <id>             devolve o acesso
 import path from "node:path";
@@ -60,7 +62,7 @@ try {
     case "lista":
       for (const m of store.members) {
         const entrou = m.firstLoginAt ? `entrou ${m.firstLoginAt.slice(0, 10)}` : "ainda não entrou";
-        console.log(`${m.id}  ${m.role.padEnd(9)}  ${m.active ? "ativo   " : "inativo "}  ${m.name}${m.canal ? `  [canal ${m.canal}]` : ""}${m.expiresAt ? `  (até ${m.expiresAt.slice(0, 10)})` : ""}  · ${entrou}`);
+        console.log(`${m.id}  ${m.role.padEnd(9)}  ${m.active ? "ativo   " : "inativo "}  ${m.name}${m.canal ? `  [canal ${m.canal}]` : ""}${m.portal ? `  [portal ${m.portal}]` : ""}${m.expiresAt ? `  (até ${m.expiresAt.slice(0, 10)})` : ""}  · ${entrou}`);
       }
       if (!store.members.length) console.log("Ainda não há membros.");
       break;
@@ -83,6 +85,13 @@ try {
       console.log(`${alvo.name} já pode entrar em ${base}/ com:\n  utilizador: ${utilizador}\n  palavra-passe: ${senha}\nEnvia só a essa pessoa. Ela pode mudar a palavra-passe no chat (botão de membros). O link pessoal continua a funcionar.`);
       break;
     }
+    case "ligar-portal": {
+      const alvo = store.members.find((m) => m.id === a || m.name.toLowerCase() === String(a || "").toLowerCase());
+      if (!alvo) throw new Error("membro não encontrado (usa o nome ou o id de 'lista')");
+      store.ligarPortal(alvo.id, b || "");
+      console.log(b ? `${alvo.name} passa a entrar no chat a partir do portal com a conta ${String(b).toLowerCase()}.` : `${alvo.name} deixou de estar ligado ao portal.`);
+      break;
+    }
     case "desativar":
     case "ativar": {
       const m = store.setActive(a, cmd === "ativar");
@@ -91,7 +100,7 @@ try {
       break;
     }
     default:
-      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | testar-notificacao <nome> | novo-link <id> | nova-senha <nome|id> [utilizador] | desativar <id> | ativar <id>");
+      console.log("Comandos: novo-socio <nome> | novo-convidado <nome> [dias] [--canal <id>] | lista | canais | testar-notificacao <nome> | novo-link <id> | nova-senha <nome|id> [utilizador] | ligar-portal <nome|id> <email> | desativar <id> | ativar <id>");
   }
 } catch (e) {
   console.error("Erro:", e.message);

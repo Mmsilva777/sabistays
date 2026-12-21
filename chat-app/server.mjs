@@ -14,6 +14,7 @@ import { Despesas, CATEGORIAS, MOEDAS, CVE_POR_EUR, EMPRESA, NOME_RECORRENCIA } 
 import { Brainstorm, claudeBrainstorm, mensagemResumo, resumoSimples } from "./lib/brainstorm.mjs";
 import crypto from "node:crypto";
 import { Hostaway } from "./lib/hostaway.mjs";
+import { PortalSso } from "./lib/sso.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -99,11 +100,16 @@ const MEDIA_MIME = {
   ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8",
 };
 
+// Entrada única a partir do portal (PORTAL_ORIGEM + PORTAL_SSO_SECRET); ver lib/sso.mjs.
+const portalSso = new PortalSso({ segredo: process.env.PORTAL_SSO_SECRET, origem: process.env.PORTAL_ORIGEM });
+const PORTAL_PODE_EMBUTIR = portalSso.ativo && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(portalSso.origem);
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
-  "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  // Só o portal Sabi Stays pode mostrar o chat dentro da sua página (X-Frame-Options não aceita listas, por isso sai nesse caso).
+  ...(PORTAL_PODE_EMBUTIR ? {} : { "X-Frame-Options": "DENY" }),
+  "Content-Security-Policy": `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors ${PORTAL_PODE_EMBUTIR ? `'self' ${portalSso.origem}` : "'none'"}; base-uri 'none'; form-action 'self'`,
 };
 
 function send(res, status, body, headers = {}) {
@@ -897,6 +903,25 @@ function servirFicheiro(req, res, file, tipo, nome, inline) {
   fs.createReadStream(file).pipe(res);
 }
 
+// ---------- entrada pelo portal ----------
+
+function entrarPeloPortal(req, res, url) {
+  const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
+  if (!portalSso.ativo) return send(res, 404, "não encontrado");
+  if (rateLimited(`sso:${ip}`, 30, 15 * 60_000)) return send(res, 429, "demasiadas tentativas; espera 15 minutos");
+  const email = portalSso.verificar(url.searchParams.get("t"));
+  if (!email) return send(res, 401, "O link do portal expirou ou não é válido. Volta a abrir o chat a partir do portal.");
+  const m = store.findByPortal(email);
+  if (!m || !m.active || (m.expiresAt && new Date(m.expiresAt) < new Date())) {
+    return send(res, 403, "A tua conta do portal ainda não está ligada ao chat. Pede a um sócio para a ligar.");
+  }
+  const token = store.novaSessao(m.id, { aparelho: `portal · ${String(req.headers["user-agent"] || "")}` });
+  store.marcarPresenca(m.id, { entrada: true });
+  const maxAge = m.expiresAt ? Math.max(60, Math.floor((new Date(m.expiresAt) - Date.now()) / 1000)) : 60 * 60 * 24 * 365;
+  const cookie = `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+  return send(res, 302, "", { "Set-Cookie": cookie, Location: "/" });
+}
+
 // ---------- rotas ----------
 
 async function api(req, res, url) {
@@ -1259,6 +1284,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
       return servirSite(req, res, url);
     }
+    if (url.pathname === "/sso" && req.method === "GET") return entrarPeloPortal(req, res, url);
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "método não permitido");
     return serveStatic(req, res, url);
