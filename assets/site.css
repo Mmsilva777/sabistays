@@ -232,3 +232,7 @@ footer p a{white-space:nowrap}
 .cal-conta .tot{font-weight:700;border-top:1px solid var(--linha);padding-top:6px;font-size:1rem}
 .cal-preco .btn{width:100%;margin-bottom:8px}
 .cal-d.fora{color:#C9C2B6;cursor:default}
+/* vídeo do portal do proprietário */
+.video-portal{display:block;width:100%;max-width:960px;height:auto;aspect-ratio:16/9;margin:1.2rem auto 0;border-radius:14px;background:#F6EBDD;box-shadow:0 10px 30px rgba(16,48,47,.12)}
+.video-intro{max-width:720px}
+.video-nota{font-size:.85rem;color:var(--suave);margin-top:.8rem;text-align:center}
