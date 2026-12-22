@@ -236,3 +236,8 @@ footer p a{white-space:nowrap}
 .video-portal{display:block;width:100%;max-width:960px;height:auto;aspect-ratio:16/9;margin:1.2rem auto 0;border-radius:14px;background:#F6EBDD;box-shadow:0 10px 30px rgba(16,48,47,.12)}
 .video-intro{max-width:720px}
 .video-nota{font-size:.85rem;color:var(--suave);margin-top:.8rem;text-align:center}
+/* entrada no portal do proprietário: sempre visível, também no telemóvel */
+.top nav a.nav-login{border:1.5px solid var(--azul);color:var(--azul);border-radius:999px;padding:7px 14px;font-size:.9rem;white-space:nowrap}
+.top nav a.nav-login:hover{background:var(--azul);color:#fff}
+.nav-login .l-short{display:none}
+@media (max-width:760px){.nav-login .l-long{display:none}.nav-login .l-short{display:inline}.top nav a.nav-login{padding:6px 11px;font-size:.82rem}}
