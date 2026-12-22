@@ -782,7 +782,7 @@ const SITE_VERIFICACAO = [
   ...String(process.env.META_DOMAIN_VERIFICATION || "").split(",").map((v) => escAttr(v.trim())).filter(Boolean).map((v) => `<meta name="facebook-domain-verification" content="${v}">`),
 ].join("\n");
 const SITE_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
-const SITE_MIME = { ...MIME, ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml" };
+const SITE_MIME = { ...MIME, ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml" };
 const INSCRICOES = path.join(DATA_DIR, "inscricoes.jsonl");
 const visitas = new Visitas(path.join(DATA_DIR, "visitas.jsonl"), { hostsDoSite: SITE_HOSTS });
 // Resumo das visitas de ontem no canal dos sócios, todos os dias por volta das 9h (Lisboa). VISITAS_RESUMO=0 desliga.
@@ -825,6 +825,7 @@ function servirSite(req, res, url) {
   if (!SITE_PAGINAS.has(p) && !p.startsWith("/assets/")) return siteNaoEncontrado(res);
   const file = path.normalize(path.join(SITE_DIR, p));
   if (!file.startsWith(SITE_DIR + path.sep) || file.includes(`${path.sep}.`)) return siteNaoEncontrado(res);
+  if (SITE_VIDEO[path.extname(file)]) return servirVideoDoSite(req, res, file);
   fs.readFile(file, (err, buf) => {
     if (err) return siteNaoEncontrado(res);
     const ext = path.extname(file);
@@ -835,6 +836,33 @@ function servirSite(req, res, url) {
     res.writeHead(200, { ...SITE_HEADERS, "Content-Type": SITE_MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(req.method === "HEAD" ? undefined : buf);
   });
+}
+// Vídeos do site: servidos aos bocados (Range), sem os ler para a memória; o Safari do iPhone exige-o.
+const SITE_VIDEO = { ".mp4": "video/mp4", ".webm": "video/webm" };
+function servirVideoDoSite(req, res, file) {
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return siteNaoEncontrado(res);
+  }
+  const headers = { ...SITE_HEADERS, "Content-Type": SITE_VIDEO[path.extname(file)], "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=604800" };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+  let start = 0;
+  let end = stat.size - 1;
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, stat.size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(Number(range[2]), stat.size - 1);
+    if (start >= stat.size || end < start) {
+      res.writeHead(416, { ...headers, "Content-Range": `bytes */${stat.size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
+  } else {
+    res.writeHead(200, { ...headers, "Content-Length": stat.size });
+  }
+  if (req.method === "HEAD") return res.end();
+  fs.createReadStream(file, { start, end }).pipe(res);
 }
 function siteNaoEncontrado(res) {
   res.writeHead(302, { ...SITE_HEADERS, Location: "/" });
