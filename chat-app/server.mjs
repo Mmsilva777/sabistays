@@ -730,7 +730,7 @@ const SITE_HOSTS = new Set((process.env.SITE_HOSTS || "sabistays-sal.com,www.sab
   .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(here, ".."));
 const SITE_PAGINAS = new Set([
-  "/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt", "/sitemap.xml",
+  "/index.html", "/obrigado.html", "/privacidade.html", "/robots.txt", "/sitemap.xml", "/favicon.ico",
   // páginas para quem pesquisa no Google (proprietários), em português e em inglês
   "/gestao-alojamento-ilha-do-sal.html", "/guia-arrendar-casa-ilha-do-sal.html",
   "/en/holiday-rental-management-sal.html", "/en/guide-renting-out-your-home-in-sal.html",
